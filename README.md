@@ -39,6 +39,8 @@ Ring Studio is not in Obsidian's community plugin list yet.
 
 To update by hand, replace the three files with the ones from the newer release and reload Obsidian.
 
+**Optional: ready-made rings.** The plugin comes with the Atlas ring and a plain band. For three more (Aged brass, Brushed silver, Forged steel), download the `.webp` and `.json` files from the [`rings/`](rings/) folder of this repository and put them in `Ring Studio/Rings/` in your vault. Make the folder if it isn't there yet. The Studio lists them the next time you open it. See [Ready-made rings](#ready-made-rings).
+
 ## Using the Studio
 
 1. In Atlas, open **Create token** or **Edit token**. Each token card has a **Ring Studio** button next to its *Token ring* switch.
