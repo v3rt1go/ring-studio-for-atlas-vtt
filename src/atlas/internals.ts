@@ -218,8 +218,8 @@ function closedMaps(app: App) {
   return app.vault.getFiles().filter((file) => file.extension === 'atlasmap' && !open.has(file.path));
 }
 
-/** The Atlas ring colour of a token placed with this image on any map, open ones first; white when none is placed. */
-export async function placedRingColour(app: App, imagePath: string): Promise<string> {
+/** The Atlas ring colour of a token placed with this image on any map, open ones first; null when none is placed. */
+export async function placedRingColour(app: App, imagePath: string): Promise<string | null> {
   for (const store of openMapStores(app)) {
     const colour = ringColourOf(store.getState().objects?.tokens ?? {}, imagePath);
     if (colour) return colour;
@@ -232,7 +232,7 @@ export async function placedRingColour(app: App, imagePath: string): Promise<str
       // not a map this Atlas can read: skipped
     }
   }
-  return '#ffffff';
+  return null;
 }
 
 /**
