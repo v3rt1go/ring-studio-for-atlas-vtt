@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bakePixels, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
-import { maskPixels } from './masks.ts';
+import { maskPixels, paintStroke } from './masks.ts';
 
 // A 100 × 100 canvas: at ring share 0.8 the plain band's outer edge is 40 px from the centre (50, 50).
 const SIZE = 100;
@@ -55,6 +55,16 @@ test('the ring image is tinted with the ring colour, as Atlas tints its ring', (
   const grey = { pixels: flat([128, 128, 128, 255]), inner: 0.5 }; // a ring image opaque over the whole canvas
   const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: grey, ringShare: 0.8, ringColour: '#ff8000', background: null });
   assert.deepEqual(at(image, 50, 3), [128, 64, 0, 255]);
+});
+
+test('a brush stroke inside the ring\'s inner edge lifts the subject over ring art that reaches in there', () => {
+  // ring art opaque over the whole canvas, its measured inner edge 20 px out: (50, 40) is inside it, on the art
+  const ring = { pixels: flat([255, 255, 255, 255]), inner: 0.5 };
+  const layers = { subject: flat([255, 0, 0, 255]), ring, ringShare: 0.8, ringColour: '#0000ff', background: null };
+  const mask = maskPixels('none', SIZE);
+  assert.deepEqual(at(bakePixels({ ...layers, mask }), 50, 40), RING);
+  paintStroke(mask, SIZE, { x: 50.5, y: 40.5 }, { x: 50.5, y: 40.5 }, { radius: 3, softness: 0, erase: false });
+  assert.deepEqual(at(bakePixels({ ...layers, mask }), 50, 40), RED);
 });
 
 test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {

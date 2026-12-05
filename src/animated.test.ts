@@ -24,3 +24,14 @@ test('a GIF is animated with more than one frame', async () => {
   assert.equal(await isAnimated(bytes(...head, frame, frame, [0x3b])), true);
   assert.equal(await isAnimated(bytes(...head, frame, [0x3b])), false);
 });
+
+test('a cut-short or broken file is not animated, and reading it does not throw', async () => {
+  const head = ['GIF89a', [1, 0, 1, 0, 0, 0, 0]] as const;
+  const frame = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0, 0];
+  assert.equal(await isAnimated(bytes(...head, frame.slice(0, 6))), false); // GIF cut in its first frame
+  assert.equal(await isAnimated(bytes(...head, [0x21, 0xf9, 4, 0, 0])), false); // GIF cut in an extension
+  const png = [0x89, ...new TextEncoder().encode('PNG\r\n\x1a\n')];
+  assert.equal(await isAnimated(bytes(png, [0xff, 0xff, 0xff, 0xff], 'IHDR')), false); // a chunk longer than the file
+  assert.equal(await isAnimated(bytes('RIFF', [0, 0, 0, 0], 'WEBP')), false); // WebP header alone
+  assert.equal(await isAnimated(bytes('not an image')), false);
+});

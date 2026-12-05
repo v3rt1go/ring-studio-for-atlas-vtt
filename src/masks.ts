@@ -56,11 +56,11 @@ export interface Brush {
 }
 
 /**
- * Paints a stroke from one canvas point to another on a size × size mask, in place, leaving the ring's inside (within
- * `inner` pixels of the centre) as it is. A stroke only raises a pixel to its brush's value, or lowers it when erasing,
- * so going over the same place does not build up a soft edge.
+ * Paints a stroke from one canvas point to another on a size × size mask, in place. It paints inside the ring too: ring
+ * art often reaches in past its measured inner edge. A stroke only raises a pixel to its brush's value, or lowers it when
+ * erasing, so going over the same place does not build up a soft edge.
  */
-export function paintStroke(mask: Uint8Array, size: number, from: { x: number; y: number }, to: { x: number; y: number }, brush: Brush, inner: number): void {
+export function paintStroke(mask: Uint8Array, size: number, from: { x: number; y: number }, to: { x: number; y: number }, brush: Brush): void {
   const { radius, softness, erase } = brush;
   const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / Math.max(1, radius / 4));
   for (let step = 0; step <= steps; step++) {
@@ -68,7 +68,6 @@ export function paintStroke(mask: Uint8Array, size: number, from: { x: number; y
     const cy = from.y + ((to.y - from.y) * step) / (steps || 1);
     for (let y = Math.max(0, Math.floor(cy - radius)); y < Math.min(size, Math.ceil(cy + radius)); y++) {
       for (let x = Math.max(0, Math.floor(cx - radius)); x < Math.min(size, Math.ceil(cx + radius)); x++) {
-        if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) < inner) continue;
         const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
         const value = Math.round(255 * (softness > 0 ? Math.min(1, Math.max(0, (radius - d) / (radius * softness))) : d < radius ? 1 : 0));
         const i = y * size + x;
