@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+# Built by `npm run build`; Obsidian loads it from the plugin folder
+main.js
+data.json

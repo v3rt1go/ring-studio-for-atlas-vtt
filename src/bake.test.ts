@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bakePixels, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
+import { maskPixels } from './masks.ts';
+
+// A 100 × 100 canvas: at ring share 0.8 the plain band's outer edge is 40 px from the centre (50, 50).
+const SIZE = 100;
+const flat = (rgba: [number, number, number, number]): Rgba =>
+  ({ width: SIZE, height: SIZE, data: Uint8ClampedArray.from({ length: SIZE * SIZE * 4 }, (_, i) => rgba[i % 4]) });
+const at = (image: Uint8ClampedArray, x: number, y: number) => Array.from(image.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4));
+
+const RED = [255, 0, 0, 255];
+const RING = [0, 0, 255, 255]; // #0000ff
+const CLEAR = [0, 0, 0, 0];
+const PLAIN = plainBand(SIZE, 0.8);
+
+test('top mask: above the ring is the subject\'s, on the ring below the centre is the ring\'s', () => {
+  const image = bakePixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: null });
+  assert.deepEqual(at(image, 50, 7), RED); // past the ring, top: pops out
+  assert.deepEqual(at(image, 50, 12), RED); // on the ring, top: over the ring
+  assert.deepEqual(at(image, 50, 87), RING); // on the ring, bottom
+  assert.deepEqual(at(image, 50, 93), CLEAR); // past the ring, bottom: clipped
+  assert.deepEqual(at(image, 50, 50), RED); // inside the ring
+});
+
+test('no mask: the subject stays inside the ring', () => {
+  const image = bakePixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('none', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: null });
+  assert.deepEqual(at(image, 50, 12), RING);
+  assert.deepEqual(at(image, 50, 7), CLEAR);
+  assert.deepEqual(at(image, 50, 50), RED);
+});
+
+test('the background shows through a cut-out subject inside the ring, not past it', () => {
+  const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('all', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
+  assert.deepEqual(at(image, 50, 50), [0, 255, 0, 255]);
+  assert.deepEqual(at(image, 50, 3), CLEAR);
+  assert.deepEqual(at(image, 50, 12), RING);
+});
+
+test('a background image shows through a cut-out subject inside the ring, tucked under it, not past it', () => {
+  const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('all', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: flat([0, 255, 0, 255]) });
+  assert.deepEqual(at(image, 50, 50), [0, 255, 0, 255]);
+  assert.deepEqual(at(image, 50, 3), CLEAR);
+  assert.deepEqual(at(image, 50, 12), RING);
+});
+
+test('no seam where the mask\'s edge crosses the inside of the ring', () => {
+  // half-transparent subject over a background: drawn twice it would be darker on one side of the line
+  const image = bakePixels({ subject: flat([255, 0, 0, 128]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
+  assert.deepEqual(at(image, 30, 49), at(image, 30, 50));
+  assert.deepEqual(at(image, 30, 49), [128, 127, 0, 255]);
+});
+
+test('the ring image is tinted with the ring colour, as Atlas tints its ring', () => {
+  const grey = { pixels: flat([128, 128, 128, 255]), inner: 0.5 }; // a ring image opaque over the whole canvas
+  const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: grey, ringShare: 0.8, ringColour: '#ff8000', background: null });
+  assert.deepEqual(at(image, 50, 3), [128, 64, 0, 255]);
+});
+
+test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {
+  assert.deepEqual(subjectBox(200, 100, 400, { zoom: 1, x: 0, y: 0 }), { x: 0, y: 100, width: 400, height: 200 });
+  assert.deepEqual(subjectBox(200, 100, 400, { zoom: 2, x: 0.1, y: -0.1 }), { x: -160, y: -40, width: 800, height: 400 });
+});
+
+test('zooming at a point keeps the subject under that point, within 0.5 to 3', () => {
+  const before = subjectBox(400, 400, 400, { zoom: 1, x: 0, y: 0 });
+  const after = subjectBox(400, 400, 400, zoomAt({ zoom: 1, x: 0, y: 0 }, 2, 0.25, 0.75));
+  // the canvas point (100, 300) was a quarter in and three quarters down the subject, and still is
+  assert.equal((100 - before.x) / before.width, (100 - after.x) / after.width);
+  assert.equal((300 - before.y) / before.height, (300 - after.y) / after.height);
+  assert.equal(zoomAt({ zoom: 2, x: 0, y: 0 }, 10, 0.5, 0.5).zoom, 3);
+  assert.deepEqual(zoomAt({ zoom: 0.5, x: 0.1, y: 0 }, 0.5, 0, 0), { zoom: 0.5, x: 0.1, y: 0 });
+});

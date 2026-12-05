@@ -1,0 +1,40 @@
+{
+  "config": {
+    "defaultColorBand": { "startRadius": 0.59, "endRadius": 0.9 }
+  },
+  "frames": {
+    "med-ring-bkg": {
+      "frame": { "x": 0, "y": 0, "w": 512, "h": 512 },
+      "rotated": false,
+      "trimmed": false,
+      "sourceSize": { "w": 512, "h": 512 },
+      "anchor": { "x": 0.5, "y": 0.5 }
+    },
+    "med-ring": {
+      "frame": { "x": 512, "y": 0, "w": 512, "h": 512 },
+      "rotated": false,
+      "trimmed": false,
+      "sourceSize": { "w": 512, "h": 512 },
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "gridTarget": 1,
+      "ringThickness": 0.1
+    },
+    "lrg-ring-bkg": {
+      "frame": { "x": 1024, "y": 0, "w": 1024, "h": 1024 },
+      "rotated": false,
+      "trimmed": false,
+      "sourceSize": { "w": 1024, "h": 1024 },
+      "anchor": { "x": 0.5, "y": 0.5 }
+    },
+    "lrg-ring": {
+      "frame": { "x": 2048, "y": 0, "w": 1024, "h": 1024 },
+      "rotated": false,
+      "trimmed": false,
+      "sourceSize": { "w": 1024, "h": 1024 },
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "gridTarget": 2,
+      "ringThickness": 0.1
+    }
+  },
+  "meta": { "image": "fixture.webp", "size": { "w": 3072, "h": 1024 } }
+}

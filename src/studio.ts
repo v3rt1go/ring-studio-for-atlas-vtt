@@ -1,0 +1,583 @@
+import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, Setting, type App, type SliderComponent, type TFile, type ToggleComponent } from 'obsidian';
+import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
+import { isAnimated } from './animated.ts';
+import { hasTransparency } from './background.ts';
+import { BAKE_SIZE, bakeSteps, bakeWebp, type Look } from './bake-webp.ts';
+import { zoomAt } from './bake.ts';
+import { MaskEditor, type CustomMask } from './mask-editor.ts';
+import { lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
+import type { RecipeLook } from './recipes.ts';
+import { RINGS, type RingDesign } from './ring-library.ts';
+import { recentRings } from './rings.ts';
+
+// The size a 1 × 1 token is drawn at on a map, about
+const MAP_SIZE = 70;
+const POP_OUT_PRESETS = Object.keys(PRESET_LINES) as ShownPreset[];
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp']);
+
+/** A subject ready to bake: its file, decoded, and whether it's animated (which can't be baked). */
+export interface Subject {
+  file: Blob;
+  image: ImageBitmap;
+  animated: boolean;
+}
+
+/** Decodes a subject; null where the browser can't. */
+export async function loadSubject(file: Blob): Promise<Subject | null> {
+  const image = await createImageBitmap(file).catch(() => null);
+  return image && { file, image, animated: await isAnimated(file) };
+}
+
+function pixelsOf(image: ImageBitmap): ImageData {
+  const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+  if (!context) throw new Error('No 2D canvas');
+  context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, image.width, image.height);
+}
+
+/** A mask as a small picture: the accent colour where the subject pops out, with the ring's circle over it. */
+function maskPicture(mask: MaskPreset | Uint8Array, size: number): HTMLCanvasElement {
+  const canvas = createEl('canvas', { attr: { width: size, height: size, 'aria-hidden': 'true' } });
+  const context = canvas.getContext('2d');
+  if (!context) return canvas;
+  const image = context.createImageData(size, size);
+  const preset = typeof mask === 'string' ? maskPixels(mask, size) : null;
+  const step = BAKE_SIZE / size;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const value = preset ? preset[y * size + x] : (mask as Uint8Array)[Math.floor(y * step) * BAKE_SIZE + Math.floor(x * step)];
+      image.data.set(value >= 128 ? [138, 92, 246, 255] : [128, 128, 128, 80], (y * size + x) * 4);
+    }
+  }
+  context.putImageData(image, 0, 0);
+  context.strokeStyle = '#ffffff';
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(size / 2, size / 2, size * 0.35, 0, Math.PI * 2);
+  context.stroke();
+  return canvas;
+}
+
+/** A greyscale mask PNG as `BAKE_SIZE` × `BAKE_SIZE` bytes, the canvas the mask is fixed to. */
+export async function greyPixels(png: Blob): Promise<Uint8Array> {
+  const image = await createImageBitmap(png);
+  const context = new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE).getContext('2d');
+  if (!context) throw new Error('No 2D canvas');
+  context.drawImage(image, 0, 0, BAKE_SIZE, BAKE_SIZE);
+  image.close();
+  const { data } = context.getImageData(0, 0, BAKE_SIZE, BAKE_SIZE);
+  return Uint8Array.from({ length: BAKE_SIZE * BAKE_SIZE }, (_, i) => data[i * 4]);
+}
+
+/** A custom mask as the greyscale PNG its recipe keeps. */
+function maskPng(mask: Uint8Array): Promise<Blob> {
+  const pixels = new ImageData(BAKE_SIZE, BAKE_SIZE);
+  mask.forEach((value, i) => pixels.data.set([value, value, value, 255], i * 4));
+  return pngOf(pixels);
+}
+
+/** Asks before something is lost; true when the user agrees. */
+function asked(app: App, title: string, text: string, yes: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const modal = new Modal(app);
+    modal.modalEl.addClass('ring-studio-over');
+    let agreed = false;
+    modal.setTitle(title);
+    modal.contentEl.createEl('p', { text });
+    new Setting(modal.contentEl)
+      .addButton((button) => button.setButtonText('Cancel').onClick(() => modal.close()))
+      .addButton((button) => button.setButtonText(yes).setWarning().onClick(() => { agreed = true; modal.close(); }));
+    modal.onClose = () => resolve(agreed);
+    modal.open();
+  });
+}
+
+/** A ring's thumbnail: its frame only, since a ring set holds all its sizes in one image; a badge on a ring with its own background. */
+function ringPicture(design: RingDesign, size: number): HTMLElement {
+  const picture = createDiv({ cls: 'ring-studio__ring-picture' });
+  if (!design.url) {
+    picture.createDiv({ cls: 'ring-studio__plain-band' });
+    return picture;
+  }
+  const canvas = picture.createEl('canvas', { attr: { width: size, height: size, 'aria-hidden': 'true' } });
+  const { frame, background } = design.shape;
+  const image = new Image();
+  image.onload = () => canvas.getContext('2d')?.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, size, size);
+  image.src = design.url;
+  if (background) picture.createDiv({ cls: 'ring-studio__ring-badge', attr: { title: 'Brings its own background' } });
+  return picture;
+}
+
+const ringLabel = (design: RingDesign): string => (design.url && design.shape.background ? `${design.name}, with its own background` : design.name);
+
+/** From the vault…: picks one of the vault's rings, filtered by typing, over the Ring Studio. */
+class VaultRingPicker extends FuzzySuggestModal<RingDesign> {
+  constructor(app: App, private readonly rings: readonly RingDesign[], private readonly chosen: (ring: RingDesign) => void) {
+    super(app);
+    this.modalEl.addClass('ring-studio-over');
+    this.setPlaceholder('Choose a ring of the Rings folder');
+  }
+
+  getItems(): RingDesign[] {
+    return [...this.rings];
+  }
+
+  getItemText(ring: RingDesign): string {
+    return ring.name;
+  }
+
+  renderSuggestion(match: FuzzyMatch<RingDesign>, el: HTMLElement): void {
+    el.addClass('ring-studio__ring-suggestion');
+    el.appendChild(ringPicture(match.item, 40));
+    super.renderSuggestion(match, el.createDiv());
+  }
+
+  onChooseItem(ring: RingDesign): void {
+    this.chosen(ring);
+  }
+}
+
+/** Picks an image of the vault, over the Ring Studio. */
+class VaultImagePicker extends FuzzySuggestModal<TFile> {
+  constructor(app: App, private readonly chosen: (file: TFile) => void, placeholder = 'Choose a vault image for the subject') {
+    super(app);
+    this.modalEl.addClass('ring-studio-over');
+    this.setPlaceholder(placeholder);
+  }
+
+  getItems(): TFile[] {
+    return this.app.vault.getFiles().filter((file) => IMAGE_EXTENSIONS.has(file.extension.toLowerCase()));
+  }
+
+  getItemText(file: TFile): string {
+    return file.path;
+  }
+
+  onChooseItem(file: TFile): void {
+    this.chosen(file);
+  }
+}
+
+/** The Ring Studio: sets up a dynamic token from the card's image, or from its recipe, and bakes it. */
+export class RingStudio extends Modal {
+  private readonly look: Look;
+  private subject: Subject;
+  /** Whether the subject as baked has a transparent background; worked out when first asked. */
+  private cutOut: boolean | null = null;
+  private popOut: boolean;
+  private preset: ShownPreset;
+  /** The mask shaped in the editor; while its pixels are null, the preset is the mask. */
+  private readonly mask: CustomMask;
+  private editor!: MaskEditor;
+  /** The preset row: the presets, and the Custom thumbnail. */
+  private presetButtons: (readonly [ShownPreset, HTMLButtonElement])[] = [];
+  private customButton!: HTMLButtonElement;
+  private backgroundColour: string;
+  /** The background image's vault path, or `ring` for the ring's own; kept while another background is chosen. */
+  private backgroundPath: string | null;
+  private large!: HTMLCanvasElement;
+  /** The steps under the large preview: the subject as given, its layer once masked, the token at map size. */
+  private original!: HTMLCanvasElement;
+  private layer!: HTMLCanvasElement;
+  private small!: HTMLCanvasElement;
+  private applyButton!: ButtonComponent;
+  private popOutToggle!: ToggleComponent;
+  private zoomSlider!: SliderComponent;
+  private note!: HTMLElement;
+  private warning!: HTMLElement;
+  private drawing = false;
+  private redraw = false;
+  private applying = false;
+  /** The background image loading, which Apply waits for; counted, so a load overtaken by a later choice is dropped. */
+  private backgroundLoad: Promise<void> = Promise.resolve();
+  private backgroundRun = 0;
+
+  constructor(
+    app: App,
+    subject: Subject,
+    start: RecipeLook,
+    /** A custom mask's pixels, from its recipe's PNG; null for none, or when the PNG is gone (its line is used). */
+    startMask: Uint8Array | null,
+    private readonly rings: RingDesign[],
+    /** The vault rings last baked with, newest first (`recentRings`), and where the Studio keeps them when they change. */
+    private recent: readonly string[],
+    private readonly keepRecent: (recent: string[]) => void,
+    /** Upload ring…: copies the files chosen into the Rings folder; the ring, if one was found, and what was found. */
+    private readonly upload: (files: File[]) => Promise<{ ring: RingDesign | null; message: string }>,
+    /** Hands the baked WebP to the creator, with what made it; false when the creator didn't take it. */
+    private readonly apply: (webp: Blob, look: RecipeLook, subject: Blob, mask: Blob | null) => Promise<boolean>,
+  ) {
+    super(app);
+    this.subject = subject;
+    const ring = rings.find((design) => design.id === start.ring) ?? rings[0];
+    const { backgroundImage, mask, maskLine, ...look } = start;
+    this.popOut = mask !== 'none';
+    this.preset = mask in PRESET_LINES ? (mask as ShownPreset) : 'top';
+    // an older recipe's top-left or top-right, no longer offered, opens as a custom mask
+    const legacy = mask === 'top-left' || mask === 'top-right';
+    const line = { ...(maskLine ?? PRESET_LINES[this.preset]) };
+    this.mask = {
+      line,
+      pixels: mask === 'custom' ? startMask ?? lineMask(line, BAKE_SIZE) : legacy ? maskPixels(mask, BAKE_SIZE) : null,
+      painted: mask === 'custom' ? Boolean(startMask) : legacy,
+    };
+    this.look = { ...look, mask: 'none', framing: { ...start.framing }, subject: subject.image, ring, backgroundImage: backgroundImage === 'ring' ? 'ring' : null };
+    this.look.mask = this.maskNow();
+    this.backgroundPath = backgroundImage ?? null;
+    this.backgroundColour = start.background ?? '#2e3440';
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    this.modalEl.addClass(...NATIVE_MODAL_CLASSES, 'ring-studio');
+    this.setTitle('Ring Studio');
+    const previews = contentEl.createDiv({ cls: 'ring-studio__previews' });
+    this.large = previews.createEl('canvas', {
+      cls: 'ring-studio__large', attr: { width: BAKE_SIZE, height: BAKE_SIZE, role: 'img', 'aria-label': 'Preview; drag to move the subject, scroll or pinch to zoom', title: 'Drag to move, scroll or pinch to zoom' },
+    });
+    const steps = previews.createDiv({ cls: 'ring-studio__steps' });
+    const step = (caption: string, label: string): HTMLCanvasElement => {
+      const figure = steps.createEl('figure');
+      const canvas = figure.createEl('canvas', { cls: 'ring-studio__small', attr: { width: MAP_SIZE * 2, height: MAP_SIZE * 2, role: 'img', 'aria-label': label } });
+      figure.createEl('figcaption', { text: caption });
+      return canvas;
+    };
+    this.original = step('Subject', 'The subject as given');
+    this.layer = step('Masked', 'The subject inside the ring and where it pops out');
+    this.small = step('Map size', 'Preview at map size');
+    this.editor = new MaskEditor(previews, this.mask, () => this.look, () => this.setMask(), () => {
+      this.editor.close();
+      this.setMask();
+    });
+    this.dragToMove();
+    const controls = contentEl.createDiv({ cls: 'ring-studio__controls' });
+    this.addSubjectSource(controls);
+    this.addRingControls(controls);
+    this.addSubjectControls(controls);
+
+    const footer = contentEl.createDiv({ cls: 'ring-studio__footer' });
+    this.note = footer.createEl('p', { cls: 'ring-studio__note' });
+    new ButtonComponent(footer).setButtonText('Cancel').onClick(() => this.close());
+    this.applyButton = new ButtonComponent(footer).setButtonText('Apply').setCta();
+    this.applyButton.onClick(async () => {
+      this.applying = true;
+      this.applyButton.setDisabled(true);
+      try {
+        await this.backgroundLoad;
+        const subject = this.subject.file;
+        const { subject: _, ring, backgroundImage, mask: __, ...look } = this.look;
+        const custom = this.popOut ? this.mask.pixels : null;
+        const recipe: RecipeLook = {
+          ...look, ring: ring.id, backgroundImage: backgroundImage && this.backgroundPath,
+          mask: custom ? 'custom' : this.popOut ? this.preset : 'none', maskLine: custom ? { ...this.mask.line } : undefined,
+        };
+        if (await this.apply(await bakeWebp(this.look), recipe, subject, custom && await maskPng(custom))) {
+          this.remember(ring);
+          return this.close();
+        }
+      } catch (error) {
+        new Notice(`Ring Studio: could not bake the token: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      this.applying = false;
+      this.showState();
+    });
+    this.showState();
+    this.draw();
+  }
+
+  /** The subject's image: "Choose another image…" from the computer or the vault. */
+  private addSubjectSource(el: HTMLElement): void {
+    const input = el.createEl('input', { attr: { type: 'file', accept: 'image/*', hidden: '' } });
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      input.value = '';
+      if (file) void this.setSubject(file);
+    });
+    new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A PNG is fine: the token is saved as an optimised WebP.')
+      .addButton((button) => button.setButtonText('Choose another image…').onClick(() => input.click()))
+      .addButton((button) => button.setButtonText('From the vault…').onClick(() => new VaultImagePicker(this.app, (file) => {
+        void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: `image/${file.extension === 'jpg' ? 'jpeg' : file.extension}` })));
+      }).open()));
+  }
+
+  private async setSubject(file: Blob): Promise<void> {
+    const subject = await loadSubject(file);
+    if (!subject) return void new Notice("Ring Studio: can't read this image.");
+    this.subject.image.close();
+    this.subject = subject;
+    this.look.subject = subject.image;
+    this.cutOut = null;
+    this.showState();
+    this.draw();
+  }
+
+  /** The shipped rings, then the recent ones and the one chosen; From the vault… and Upload ring…. */
+  private addRingControls(el: HTMLElement): void {
+    const ring = new Setting(el).setName('Ring').setDesc('Rings come from the Rings folder of the Ring Studio folder.');
+    ring.settingEl.addClass('ring-studio__ring-setting');
+    const designs = ring.controlEl.createDiv({ cls: 'ring-studio__rings' });
+    const found = ring.descEl.createDiv({ cls: 'ring-studio__ring-found', attr: { 'aria-live': 'polite' } });
+    const drawRow = (): void => {
+      designs.empty();
+      const vault = this.vaultRings;
+      const recent = recentRings(this.recent, null, new Set(vault.map((design) => design.id)));
+      if (!RINGS.includes(this.look.ring) && !recent.includes(this.look.ring.id)) recent.push(this.look.ring.id);
+      for (const design of [...RINGS, ...recent.flatMap((id) => vault.filter((design) => design.id === id))]) {
+        const button = designs.createEl('button', { cls: 'ring-studio__ring', attr: { 'aria-label': ringLabel(design), type: 'button' } });
+        button.appendChild(ringPicture(design, 40));
+        button.toggleClass('is-active', design === this.look.ring);
+        button.addEventListener('click', () => choose(design));
+      }
+    };
+    const choose = (design: RingDesign): void => {
+      this.look.ring = design;
+      drawRow();
+      this.draw();
+    };
+    const input = el.createEl('input', { attr: { type: 'file', multiple: '', accept: '.png,.webp,.json,image/png,image/webp,application/json', hidden: '' } });
+    input.addEventListener('change', async () => {
+      const files = [...(input.files ?? [])];
+      input.value = '';
+      if (!files.length) return;
+      try {
+        const { ring: uploaded, message } = await this.upload(files);
+        found.setText(message);
+        if (!uploaded) return;
+        this.rings.push(uploaded);
+        this.remember(uploaded);
+        choose(uploaded);
+      } catch (error) {
+        found.setText(`Could not add the ring: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+    ring.addButton((button) => button.setButtonText('From the vault…').onClick(() => new VaultRingPicker(this.app, this.vaultRings, (design) => {
+      this.remember(design);
+      choose(design);
+    }).open()));
+    ring.addButton((button) => button.setButtonText('Upload ring…').setTooltip('One ring image, or a ring set: its image and its .json').onClick(() => input.click()));
+    drawRow();
+    new Setting(el).setName('Ring colour').setDesc("Starts from the token's Atlas ring colour.")
+      .addColorPicker((picker) => picker.setValue(this.look.ringColour).onChange((value) => { this.look.ringColour = value; this.draw(); }));
+    new Setting(el).setName('Ring share').setDesc("The ring's width in the token image.")
+      .addSlider((slider) => slider.setLimits(0.6, 1, 0.01).setValue(this.look.ringShare).setDynamicTooltip()
+        .onChange((value) => { this.look.ringShare = value; this.draw(); }));
+    const background = new Setting(el).setName('Background').setDesc("Shows through a cut-out subject. A ring set's background comes with a Foundry ring set.");
+    let colourEl!: HTMLElement;
+    let imageButton!: ButtonComponent;
+    const mode = this.backgroundPath === 'ring' ? 'ring' : this.backgroundPath ? 'image' : this.look.background ? 'colour' : 'none';
+    const show = (value: string): void => {
+      colourEl.toggle(value === 'colour');
+      imageButton.buttonEl.toggle(value === 'image');
+    };
+    background.addDropdown((dropdown) => dropdown.addOptions({ none: 'None', colour: 'Colour', image: 'Image', ring: "Ring set's" }).setValue(mode).onChange((value) => {
+      this.look.background = value === 'colour' ? this.backgroundColour : null;
+      if (value === 'ring') this.backgroundPath = 'ring';
+      else if (this.backgroundPath === 'ring') this.backgroundPath = null;
+      show(value);
+      // none until one is chosen: the picker may be cancelled
+      if (value === 'image' && !this.backgroundPath) this.chooseBackground();
+      this.setBackgroundImage((value === 'image' && Boolean(this.backgroundPath)) || value === 'ring');
+    }));
+    background.addColorPicker((picker) => {
+      colourEl = background.controlEl.lastElementChild as HTMLElement;
+      picker.setValue(this.backgroundColour).onChange((value) => {
+        this.backgroundColour = value;
+        if (this.look.background) this.look.background = value;
+        this.draw();
+      });
+    });
+    background.addButton((button) => { imageButton = button.setButtonText('Choose…').onClick(() => this.chooseBackground()); });
+    show(mode);
+    if (mode === 'image') this.setBackgroundImage(true);
+  }
+
+  private get vaultRings(): RingDesign[] {
+    return this.rings.filter((design) => !RINGS.includes(design));
+  }
+
+  /** Puts a vault ring first among the recent ones and keeps the list; a shipped ring is never recent. */
+  private remember(ring: RingDesign): void {
+    this.recent = recentRings(this.recent, ring.id, new Set(this.vaultRings.map((design) => design.id)));
+    this.keepRecent([...this.recent]);
+  }
+
+  private chooseBackground(): void {
+    new VaultImagePicker(this.app, (file) => {
+      this.backgroundPath = file.path;
+      this.setBackgroundImage(true);
+    }, 'Choose a vault image for the background').open();
+  }
+
+  private setBackgroundImage(on: boolean): void {
+    this.backgroundLoad = this.loadBackgroundImage(on, ++this.backgroundRun);
+  }
+
+  /** Draws the background image chosen, or none; a vault image that can't be read leaves none. */
+  private async loadBackgroundImage(on: boolean, run: number): Promise<void> {
+    const old = this.look.backgroundImage;
+    let image: ImageBitmap | 'ring' | null = null;
+    if (on && this.backgroundPath === 'ring') image = 'ring';
+    else if (on && this.backgroundPath) {
+      const path = this.backgroundPath;
+      const file = this.app.vault.getFileByPath(path);
+      image = file && await createImageBitmap(new Blob([await this.app.vault.readBinary(file)])).catch(() => null);
+      // another background was chosen while this one loaded
+      if (run !== this.backgroundRun) return void (image instanceof ImageBitmap && image.close());
+      if (!image) new Notice(`Ring Studio: can't read the background image ${path}.`);
+    }
+    if (old instanceof ImageBitmap) old.close();
+    this.look.backgroundImage = image;
+    this.draw();
+  }
+
+  private addSubjectControls(el: HTMLElement): void {
+    new Setting(el).setName('Zoom').setDesc('Or scroll or pinch on the preview. Drag the preview to move the subject.')
+      .addSlider((slider) => { this.zoomSlider = slider.setLimits(0.5, 3, 0.01).setValue(this.look.framing.zoom).setDynamicTooltip()
+        .onChange((value) => { this.look.framing.zoom = value; this.draw(); }); });
+    new Setting(el).setName('Pop-out').setDesc('Draws the subject over the ring where the picture below says. Needs art with a transparent background.')
+      .addToggle((t) => { this.popOutToggle = t.setValue(this.popOut); });
+    this.warning = el.createEl('p', {
+      cls: 'ring-studio__warning mod-warning',
+      text: 'This image has no transparent background; pop-out will cover the ring. Remove the background in another tool first.',
+    });
+    const row = el.createDiv({ cls: 'ring-studio__mask-row' });
+    row.toggle(this.popOut);
+    const presets = row.createDiv({ cls: 'ring-studio__presets', attr: { role: 'radiogroup', 'aria-label': 'Where the subject pops out' } });
+    this.presetButtons = POP_OUT_PRESETS.map((preset) => {
+      const button = presets.createEl('button', { attr: { type: 'button', role: 'radio', 'aria-label': preset } });
+      button.appendChild(maskPicture(preset, 32));
+      button.addEventListener('click', () => void this.choosePreset(preset));
+      return [preset, button] as const;
+    });
+    this.customButton = presets.createEl('button', { attr: { type: 'button', role: 'radio', 'aria-label': 'Custom', title: 'Custom' } });
+    this.customButton.addEventListener('click', () => this.editor.open());
+    row.createEl('button', { text: 'Edit mask', attr: { type: 'button' } }).addEventListener('click', () => this.editor.open());
+    this.popOutToggle.onChange((on) => {
+      this.popOut = on;
+      row.toggle(on);
+      if (!on) this.editor.close();
+      this.setMask();
+      this.showState();
+    });
+    this.setMask();
+  }
+
+  /** A preset in place of the custom mask, asking first where it was painted. */
+  private async choosePreset(preset: ShownPreset): Promise<void> {
+    if (this.mask.pixels && this.mask.painted
+      && !(await asked(this.app, 'Replace the painted mask?', `The ${preset} preset replaces the mask painted in the editor.`, 'Replace'))) return;
+    this.preset = preset;
+    Object.assign(this.mask, { line: { ...PRESET_LINES[preset] }, pixels: null, painted: false });
+    this.editor.close();
+    this.setMask();
+  }
+
+  /** The mask the bake takes: none while pop-out is off, the custom one, or the preset. */
+  private maskNow(): MaskPreset | Uint8Array {
+    return this.popOut ? this.mask.pixels ?? this.preset : 'none';
+  }
+
+  /** What the subject allows: an animated one can't be baked, one that isn't cut out gets the warning. */
+  private showState(): void {
+    if (!this.note) return;
+    const { animated } = this.subject;
+    this.applyButton.setDisabled(animated || this.applying);
+    this.popOutToggle.setDisabled(animated);
+    this.note.setText(animated
+      ? "Animated art can't be baked yet."
+      : "Apply turns this token's Atlas ring off, here and on the maps it's placed on. Turning it back on draws a second ring.");
+    if (this.popOut && !animated) this.cutOut ??= hasTransparency(pixelsOf(this.subject.image));
+    this.warning.toggle(this.popOut && !animated && this.cutOut === false);
+  }
+
+  /** Bakes the mask as it is and shows it in the preset row: a preset, or the Custom thumbnail. */
+  private setMask(): void {
+    this.look.mask = this.maskNow();
+    const custom = this.mask.pixels;
+    for (const [preset, button] of this.presetButtons) {
+      button.toggleClass('is-active', !custom && preset === this.preset);
+      button.setAttr('aria-checked', String(!custom && preset === this.preset));
+    }
+    this.customButton.toggle(Boolean(custom));
+    this.customButton.toggleClass('is-active', Boolean(custom));
+    this.customButton.setAttr('aria-checked', String(Boolean(custom)));
+    if (custom) this.customButton.replaceChildren(maskPicture(custom, 32));
+    this.draw();
+  }
+
+  /** Dragging the large preview moves the subject, as the creator's crop does. */
+  private dragToMove(): void {
+    let last: { x: number; y: number } | null = null;
+    this.large.addEventListener('pointerdown', (event) => {
+      last = { x: event.clientX, y: event.clientY };
+      this.large.setPointerCapture(event.pointerId);
+    });
+    this.large.addEventListener('pointermove', (event) => {
+      if (!last) return;
+      const width = this.large.getBoundingClientRect().width || 1;
+      this.look.framing.x += (event.clientX - last.x) / width;
+      this.look.framing.y += (event.clientY - last.y) / width;
+      last = { x: event.clientX, y: event.clientY };
+      this.draw();
+    });
+    const stop = (): void => { last = null; };
+    this.large.addEventListener('pointerup', stop);
+    this.large.addEventListener('pointercancel', stop);
+    // A trackpad pinch arrives as a wheel event with ctrlKey and small deltas, so it gets a larger step.
+    this.large.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      const box = this.large.getBoundingClientRect();
+      const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002));
+      this.look.framing = zoomAt(this.look.framing, factor, (event.clientX - box.left) / (box.width || 1), (event.clientY - box.top) / (box.height || 1));
+      this.zoomSlider.setValue(this.look.framing.zoom);
+      this.draw();
+    }, { passive: false });
+  }
+
+  /** Bakes the previews; a change while one bakes draws again once it's done. */
+  private draw(): void {
+    if (!this.large) return;
+    this.editor.redraw();
+    if (this.drawing) return void (this.redraw = true);
+    this.drawing = true;
+    void bakeSteps(this.look).then(({ baked, layer }) => {
+      this.large.getContext('2d')?.putImageData(baked, 0, 0);
+      const { subject } = this.look;
+      const fit = Math.min(this.original.width / subject.width, this.original.height / subject.height);
+      const original = this.original.getContext('2d');
+      original?.clearRect(0, 0, this.original.width, this.original.height);
+      original?.drawImage(subject, (this.original.width - subject.width * fit) / 2, (this.original.height - subject.height * fit) / 2, subject.width * fit, subject.height * fit);
+      const masked = new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE);
+      masked.getContext('2d')?.putImageData(layer, 0, 0);
+      for (const [canvas, image] of [[this.layer, masked], [this.small, this.large]] as const) {
+        const context = canvas.getContext('2d');
+        context?.clearRect(0, 0, canvas.width, canvas.height);
+        context?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      }
+    }).catch((error) => {
+      // closed while it baked, its subject is gone: nothing to say
+      if (this.large.isConnected) console.error('Ring Studio: could not draw the preview', error);
+    }).finally(() => {
+      this.drawing = false;
+      if (this.redraw) {
+        this.redraw = false;
+        this.draw();
+      }
+    });
+  }
+
+  onClose(): void {
+    this.editor?.destroy();
+    this.contentEl.empty();
+    if (this.look.subject !== this.subject.image) this.look.subject.close();
+    this.subject.image.close();
+    if (this.look.backgroundImage instanceof ImageBitmap) this.look.backgroundImage.close();
+  }
+}
+
+/** Pixels as a PNG. */
+function pngOf(pixels: ImageData): Promise<Blob> {
+  const canvas = new OffscreenCanvas(pixels.width, pixels.height);
+  canvas.getContext('2d')?.putImageData(pixels, 0, 0);
+  return canvas.convertToBlob({ type: 'image/png' });
+}

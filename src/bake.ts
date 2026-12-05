@@ -1,0 +1,123 @@
+/** Pixels as a canvas' `ImageData` holds them: RGBA, row by row, not premultiplied. */
+export interface Rgba {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
+export interface BakeLayers {
+  /** The subject already fitted to the square canvas, which sets the size. */
+  subject: Rgba;
+  /** Greyscale, one byte per pixel of the canvas: 255 where the subject pops out (`maskPixels`). */
+  mask: Uint8Array;
+  ring: Ring;
+  ringShare: number;
+  /** `#rrggbb`: the ring image is multiplied by it, as Atlas tints its ring. */
+  ringColour: string;
+  /** `#rrggbb`, an image already drawn on the canvas, or null for none: the map shows through. */
+  background: string | Rgba | null;
+}
+
+/** A ring image already drawn at the ring share on the canvas, and its inner edge as a share of its outer radius. */
+export interface Ring {
+  pixels: Rgba;
+  /** Inside it the subject is drawn below the ring; where the ring is see-through there, the subject shows. */
+  inner: number;
+}
+
+/** The plain band's inner edge as a share of its outer radius. */
+export const PLAIN_INNER = 0.85;
+
+/** The plain band, white so the ring colour tints it: a ring of the canvas' size at this ring share. */
+export function plainBand(size: number, ringShare: number): Ring {
+  const inner = PLAIN_INNER;
+  const outer = (ringShare * size) / 2;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2);
+      data.set([255, 255, 255, (cover(r, outer) - cover(r, outer * inner)) * 255], (y * size + x) * 4);
+    }
+  }
+  return { pixels: { width: size, height: size, data }, inner };
+}
+
+/**
+ * Bakes the layers into one image (docs/design.md, "Layers, bottom to top"): background, subject inside the ring, ring,
+ * subject in the pop-out mask. Where the mask covers the inside of the ring the subject is drawn once, so no seam.
+ */
+export function bakePixels({ subject, mask, ring, ringShare, ringColour, background }: BakeLayers): Uint8ClampedArray {
+  const size = subject.width;
+  const centre = size / 2;
+  const outer = (ringShare * size) / 2;
+  const inner = outer * ring.inner;
+  const tint = rgb(ringColour);
+  const back = typeof background === 'string' ? rgb(background) : null;
+  const backImage = typeof background === 'object' ? background?.data : undefined;
+  const out = new Uint8ClampedArray(size * size * 4);
+  const px = [0, 0, 0, 0]; // the pixel being built, colour 0–255, alpha 0–1
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const r = Math.hypot(x + 0.5 - centre, y + 0.5 - centre);
+      const insideRing = cover(r, inner);
+      const popOut = mask[i] / 255;
+      const s = subject.data.subarray(i * 4, i * 4 + 4);
+      const g = ring.pixels.data.subarray(i * 4, i * 4 + 4);
+      const sa = s[3] / 255;
+      px.fill(0);
+      // the background tucks under the ring, halfway into the band
+      const tuck = cover(r, (inner + outer) / 2);
+      if (back) over(px, back[0], back[1], back[2], tuck);
+      if (backImage) over(px, backImage[i * 4], backImage[i * 4 + 1], backImage[i * 4 + 2], (backImage[i * 4 + 3] / 255) * tuck);
+      over(px, s[0], s[1], s[2], sa * insideRing * (1 - popOut));
+      over(px, (g[0] * tint[0]) / 255, (g[1] * tint[1]) / 255, (g[2] * tint[2]) / 255, g[3] / 255);
+      over(px, s[0], s[1], s[2], sa * popOut);
+      out.set([px[0], px[1], px[2], px[3] * 255], i * 4);
+    }
+  }
+  return out;
+}
+
+/** How much of the pixel at distance r from the centre a circle of this radius covers, smoothing its edge. */
+function cover(r: number, radius: number): number {
+  return Math.min(1, Math.max(0, radius - r + 0.5));
+}
+
+/** Draws a colour at alpha a over the pixel. */
+function over(px: number[], r: number, g: number, b: number, a: number): void {
+  if (a <= 0) return;
+  const below = px[3] * (1 - a);
+  const alpha = a + below;
+  px[0] = (r * a + px[0] * below) / alpha;
+  px[1] = (g * a + px[1] * below) / alpha;
+  px[2] = (b * a + px[2] * below) / alpha;
+  px[3] = alpha;
+}
+
+function rgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+
+/** Where the subject is drawn: its zoom (1 fits the canvas) and offset, as a share of the canvas. */
+export interface Framing {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+/** The subject's box on a size × size canvas: fitted by its longest side, zoomed about the centre, then moved. */
+export function subjectBox(width: number, height: number, size: number, { zoom, x, y }: Framing): { x: number; y: number; width: number; height: number } {
+  const scale = (zoom * size) / Math.max(width, height);
+  return { x: (size - width * scale) / 2 + x * size, y: (size - height * scale) / 2 + y * size, width: width * scale, height: height * scale };
+}
+
+/** Zooms by `factor` (zoom kept within 0.5 to 3) about the canvas point (px, py), given as shares of the canvas: that point stays on the same part of the subject. */
+export function zoomAt(framing: Framing, factor: number, px: number, py: number): Framing {
+  const zoom = Math.min(3, Math.max(0.5, framing.zoom * factor));
+  const k = zoom / framing.zoom;
+  if (k === 1) return framing; // at a limit: scrolling on must not drift the subject
+  // the subject's centre sits at 0.5 + x; it moves away from the point by k
+  return { zoom, x: px + (0.5 + framing.x - px) * k - 0.5, y: py + (0.5 + framing.y - py) * k - 0.5 };
+}

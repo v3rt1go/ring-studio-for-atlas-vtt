@@ -1,0 +1,224 @@
+.ring-studio-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-4-1);
+  width: 100%;
+}
+
+.ring-studio-button svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.ring-studio {
+  width: min(760px, 92vw);
+}
+
+/* over Atlas' token creator, which sits at z-index 10000 (Atlas 0.22.1, `.atlas-token-creator`) */
+.modal-container:has(> .ring-studio) {
+  z-index: 10001;
+}
+
+/* the vault image picker and the model download's question, over the Ring Studio */
+.modal-container:has(> .ring-studio-over) {
+  z-index: 10002;
+}
+
+.ring-studio .modal-content {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--size-4-4);
+}
+
+.ring-studio__previews {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-3);
+}
+
+/* a checkered backdrop: the baked image is transparent past its ring */
+.ring-studio__previews canvas {
+  background: repeating-conic-gradient(var(--background-modifier-border) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  border-radius: var(--radius-s);
+}
+
+.ring-studio__large {
+  width: 280px;
+  height: 280px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ring-studio__steps {
+  display: flex;
+  gap: var(--size-4-3);
+}
+
+.ring-studio__steps figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.ring-studio__small {
+  width: 70px;
+  height: 70px;
+}
+
+.ring-studio__rings,
+.ring-studio__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.ring-studio__ring,
+.ring-studio__presets button {
+  padding: 2px;
+  height: auto;
+}
+
+.ring-studio__ring.is-active,
+.ring-studio__presets button.is-active {
+  outline: 2px solid var(--interactive-accent);
+}
+
+.ring-studio__ring canvas,
+.ring-studio__plain-band {
+  width: 40px;
+  height: 40px;
+}
+
+.ring-studio__plain-band {
+  border: 4px solid var(--text-normal);
+  border-radius: 50%;
+}
+
+.ring-studio__warning {
+  margin: 0 0 var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+
+.ring-studio__mask-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding-bottom: var(--size-4-3);
+}
+
+/* the mask editor, under the step previews */
+.ring-studio__mask-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-2);
+  width: 280px;
+}
+
+.ring-studio__previews .ring-studio__mask-canvas {
+  width: 280px;
+  height: 280px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.ring-studio__mask-tools {
+  display: flex;
+  gap: var(--size-4-1);
+}
+
+.ring-studio__mask-tools button.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.ring-studio__mask-options {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--size-4-1);
+  width: 100%;
+}
+
+.ring-studio__mask-slider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+
+.ring-studio__mask-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+}
+
+.ring-studio__footer {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.ring-studio__note {
+  flex: 1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.ring-studio__footer button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ring-studio__ring-picture {
+  position: relative;
+}
+
+/* A ring that brings its own background */
+.ring-studio__ring-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--color-blue), var(--color-purple));
+  border: 1px solid var(--background-primary);
+}
+
+.ring-studio__ring-suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.ring-studio__ring-suggestion canvas {
+  width: 40px;
+  height: 40px;
+}
+
+.ring-studio__ring-found:not(:empty) {
+  margin-top: var(--size-4-1);
+  color: var(--text-normal);
+}
+
+/* The ring row on its own line, From the vault… and Upload ring… under it */
+.ring-studio__ring-setting .setting-item-control {
+  flex-wrap: wrap;
+}
+
+.ring-studio__ring-setting .ring-studio__rings {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
