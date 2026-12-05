@@ -20,7 +20,7 @@ function typing(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'color'].includes((target as HTMLInputElement).type);
 }
 
-/** The ring's inner radius on the canvas, in pixels: inside it nothing is painted. */
+/** The ring's inner radius on the canvas, in pixels: inside it the subject shows unless the ring art reaches in. */
 const innerRadius = (look: Look): number => (look.ringShare * BAKE_SIZE) / 2 * (look.ring.url ? look.ring.shape.inner : PLAIN_INNER);
 const outerRadius = (look: Look): number => (look.ringShare * BAKE_SIZE) / 2;
 
@@ -55,7 +55,7 @@ export class MaskEditor {
     this.toggle(tools, 'Brush', 'Paint where the subject pops out ([ and ] size, X paint or erase)', () => this.tool === 'brush', () => { this.tool = 'brush'; });
     this.canvas = this.el.createEl('canvas', {
       cls: 'ring-studio__mask-canvas',
-      attr: { width: BAKE_SIZE, height: BAKE_SIZE, role: 'img', 'aria-label': 'Mask: purple where the subject pops out over the ring; the inside of the ring always shows the subject' },
+      attr: { width: BAKE_SIZE, height: BAKE_SIZE, role: 'img', 'aria-label': 'Mask: purple where the subject is drawn over the ring, inside it too; the inside of the ring is greyed' },
     });
     this.el.createEl('p', { cls: 'ring-studio__mask-hint', text: 'Mask stays with the ring: frame the subject first.' });
 
@@ -160,7 +160,7 @@ export class MaskEditor {
   private stroke(from: Point, to: Point): void {
     this.state.pixels ??= lineMask(this.state.line, BAKE_SIZE);
     const brush = { radius: this.size, softness: this.brushSoftness, erase: this.erase };
-    paintStroke(this.state.pixels, BAKE_SIZE, from, to, brush, innerRadius(this.look()));
+    paintStroke(this.state.pixels, BAKE_SIZE, from, to, brush);
     if (!this.state.painted) {
       this.state.painted = true;
       this.refresh();
@@ -246,18 +246,20 @@ export class MaskEditor {
     context.globalAlpha = 0.35;
     context.drawImage(look.subject, box.x, box.y, box.width, box.height);
     context.globalAlpha = 1;
+    const circle = (radius: number): void => {
+      context.beginPath();
+      context.arc(c, c, radius, 0, Math.PI * 2);
+    };
+    // greyed under the purple: what is painted inside the ring stays visible
+    circle(innerRadius(look));
+    context.fillStyle = 'rgba(110, 110, 110, 0.6)';
+    context.fill();
     const mask = this.state.pixels ?? lineMask(this.state.line, BAKE_SIZE);
     const data = this.overlayPixels.data;
     for (let i = 0; i < mask.length; i++) data[i * 4 + 3] = mask[i] >> 1;
     this.overlay.getContext('2d')?.putImageData(this.overlayPixels, 0, 0);
     context.drawImage(this.overlay, 0, 0);
-    const circle = (radius: number): void => {
-      context.beginPath();
-      context.arc(c, c, radius, 0, Math.PI * 2);
-    };
     circle(innerRadius(look));
-    context.fillStyle = 'rgba(110, 110, 110, 0.85)';
-    context.fill();
     context.strokeStyle = '#ffffff';
     context.lineWidth = 2;
     context.stroke();
