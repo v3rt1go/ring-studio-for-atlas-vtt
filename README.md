@@ -39,7 +39,24 @@ Ring Studio is not in Obsidian's community plugin list yet.
 
 To update by hand, replace the three files with the ones from the newer release and reload Obsidian.
 
-**Optional: ready-made rings.** The plugin comes with the Atlas ring and a plain band. For three more (Aged brass, Brushed silver, Forged steel), download the `.webp` and `.json` files from the [`rings/`](rings/) folder of this repository and put them in `Ring Studio/Rings/` in your vault. Make the folder if it isn't there yet. The Studio lists them the next time you open it. See [Ready-made rings](#ready-made-rings).
+**Optional: ready-made rings.** The plugin comes with the Atlas ring and a plain band. For three more (Aged brass, Brushed silver, Forged steel), click **Download** next to *Sample rings* in the plugin's settings, or download the `.webp` and `.json` files from the [`rings/`](rings/) folder of this repository and put them in `Ring Studio/Rings/` in your vault. See [Ready-made rings](#ready-made-rings).
+
+## Settings
+
+Open *Settings*, then **Ring Studio for Atlas VTT** under *Community plugins* in the sidebar (or the gear icon next to the plugin in *Community plugins*). The page starts with the plugin's name:
+
+![Ring Studio's settings](docs/img/settings.png)
+
+
+- **Folder**: the vault folder for `Rings/` and `Recipes/`, `Ring Studio` by default. Changing it moves nothing: move the old folder yourself.
+- **Sample rings → Download**: adds the three ready-made rings to the Rings folder. Rings already there are kept.
+- **New tokens**: where the Studio starts on a token it hasn't baked before.
+  - **Ring**: the Atlas ring, the plain band, or any ring in the Rings folder.
+  - **Ring colour**: used when the token isn't placed on a map with an Atlas ring colour. White by default.
+  - **Ring share**: 0.6 to 1.0, 0.8 by default.
+  - **Pop-out**: off, or where the subject pops out (Top, Bottom, Left, Right, All).
+
+A token that has a recipe always opens as it was baked.
 
 ## Using the Studio
 
@@ -121,7 +138,7 @@ Ring Studio reads rings from `Ring Studio/Rings/` in your vault. Each ring is an
 
 ### Ready-made rings
 
-The [`rings/`](rings/) folder of this repository has three rings to start with: **Aged brass**, **Brushed silver** and **Forged steel**. To use one, download its `.webp` and `.json` and put both in `Ring Studio/Rings/` in your vault. You can also download only the `.webp` and add it with **Upload ring…**, which writes the `.json` for you. They come under the same licence as Ring Studio.
+The [`rings/`](rings/) folder of this repository has three rings to start with: **Aged brass**, **Brushed silver** and **Forged steel**. To add them, click **Download** next to *Sample rings* in the plugin's settings. To add them by hand, download each ring's `.webp` and `.json` and put both in `Ring Studio/Rings/` in your vault (make the folder if it isn't there yet). You can also download only a `.webp` and add it with **Upload ring…**, which writes the `.json` for you. The rings come under the same licence as Ring Studio.
 
 ### A plain ring
 
@@ -212,7 +229,7 @@ Ring Studio also saves the token image you bake (through Atlas' own Create or Up
 
 ## Network use
 
-None. Ring Studio works offline and sends nothing anywhere.
+Ring Studio works offline. It uses the network only when you click **Download** next to *Sample rings* in its settings: it then downloads the three sample rings from this repository on GitHub (`raw.githubusercontent.com`). It sends nothing about you or your vault anywhere.
 
 ## Licence
 

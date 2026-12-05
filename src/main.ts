@@ -2,7 +2,8 @@ import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFil
 import { CREATOR_BUTTON } from './atlas/dom.ts';
 import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
 import { loadRecipe, moveRecipe, saveRecipe, type RecipeLook } from './recipes.ts';
-import { RINGS, uploadRing, vaultRings } from './ring-library.ts';
+import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
+import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
 import { greyPixels, loadSubject, RingStudio } from './studio.ts';
 
@@ -30,13 +31,21 @@ interface Settings {
   folder?: string;
   /** The vault rings last baked with, newest first (`recentRings`): their vault paths. */
   recentRings: string[];
+  /** What the Studio starts from on a token with no recipe. */
+  ring: string;
+  /** Used when no placed token has an Atlas ring colour to start from. */
+  ringColour: string;
+  ringShare: number;
+  popOut: ShownPreset | 'none';
 }
 
+const DEFAULTS: Settings = { recentRings: [], ring: RINGS[0].id, ringColour: '#ffffff', ringShare: 0.8, popOut: 'none' };
+
 export default class RingStudioPlugin extends Plugin {
-  settings: Settings = { recentRings: [] };
+  settings: Settings = { ...DEFAULTS };
 
   async onload(): Promise<void> {
-    this.settings = { recentRings: [], ...((await this.loadData()) as Partial<Settings> | null) };
+    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
     this.addSettingTab(new RingStudioSettingTab(this));
     this.app.workspace.onLayoutReady(() => this.register(start(this)));
   }
@@ -59,11 +68,46 @@ class RingStudioSettingTab extends PluginSettingTab {
   }
 
   display(): void {
-    this.containerEl.empty();
-    new Setting(this.containerEl).setName('Folder')
-      .setDesc('The vault folder for rings and recipes. Changing it moves nothing: move the old folder yourself.')
-      .addText((text) => text.setPlaceholder(DEFAULT_FOLDER).setValue(this.plugin.settings.folder ?? '')
-        .onChange((value) => this.plugin.setFolder(value || DEFAULT_FOLDER)));
+    const { containerEl: el, plugin } = this;
+    const { settings } = plugin;
+    const save = (): Promise<void> => plugin.saveData(settings);
+    el.empty();
+    new Setting(el).setHeading().setName('Ring Studio for Atlas VTT')
+      .setDesc('Bakes token images in Atlas VTT\'s Create token and Edit token: open them, then click Ring Studio on a token.');
+    new Setting(el).setName('Folder')
+      .setDesc('The vault folder for rings (Rings/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.')
+      .addText((text) => text.setPlaceholder(DEFAULT_FOLDER).setValue(settings.folder ?? '')
+        .onChange((value) => plugin.setFolder(value || DEFAULT_FOLDER)));
+    new Setting(el).setName('Sample rings')
+      .setDesc('Downloads three rings (Aged brass, Brushed silver, Forged steel) from this plugin\'s GitHub repository into the Rings folder. Rings already there are kept.')
+      .addButton((button) => button.setButtonText('Download').onClick(async () => {
+        button.setDisabled(true);
+        try {
+          const added = await downloadSampleRings(this.app, plugin.folder);
+          new Notice(added ? `Ring Studio: added ${added} sample ring${added === 1 ? '' : 's'}.` : 'Ring Studio: the sample rings are already there.');
+          this.display();
+        } catch (error) {
+          new Notice(`Ring Studio: could not download the sample rings: ${error instanceof Error ? error.message : String(error)}`);
+          button.setDisabled(false);
+        }
+      }));
+
+    new Setting(el).setHeading().setName('New tokens').setDesc("Where the Studio starts on a token it hasn't baked before. A token with a recipe opens as it was baked.");
+    const rings: Record<string, string> = Object.fromEntries(RINGS.map((ring) => [ring.id, ring.name]));
+    for (const file of vaultRingFiles(this.app, plugin.folder).sort((a, b) => a.path.localeCompare(b.path))) rings[file.path] = file.basename;
+    new Setting(el).setName('Ring').setDesc('Rings in the Rings folder are listed too.')
+      .addDropdown((dropdown) => dropdown.addOptions(rings).setValue(settings.ring in rings ? settings.ring : RINGS[0].id)
+        .onChange((value) => { settings.ring = value; void save(); }));
+    new Setting(el).setName('Ring colour').setDesc("Used when the token isn't placed on a map with an Atlas ring colour.")
+      .addColorPicker((picker) => picker.setValue(settings.ringColour).onChange((value) => { settings.ringColour = value; void save(); }));
+    new Setting(el).setName('Ring share').setDesc("The ring's width in the token image.")
+      .addSlider((slider) => slider.setLimits(0.6, 1, 0.01).setValue(settings.ringShare).setDynamicTooltip()
+        .onChange((value) => { settings.ringShare = value; void save(); }));
+    const presets: Record<string, string> = { none: 'Off' };
+    for (const preset of Object.keys(PRESET_LINES)) presets[preset] = preset[0].toUpperCase() + preset.slice(1);
+    new Setting(el).setName('Pop-out').setDesc('Where the subject pops out over the ring. Needs art with a transparent background.')
+      .addDropdown((dropdown) => dropdown.addOptions(presets).setValue(settings.popOut)
+        .onChange((value) => { settings.popOut = value as Settings['popOut']; void save(); }));
   }
 }
 
@@ -132,7 +176,7 @@ function start(plugin: RingStudioPlugin): () => void {
         settings.recentRings = recent;
         void save();
       };
-      void openStudio(app, shown, studioFolder(), shownBy.get(shown.element) ?? null, bake, settings.recentRings, keepRecent);
+      void openStudio(app, shown, studioFolder(), shownBy.get(shown.element) ?? null, bake, settings, keepRecent);
     });
     return button;
   }, creatorClosed);
@@ -145,7 +189,7 @@ function start(plugin: RingStudioPlugin): () => void {
 
 async function openStudio(
   app: App, card: CreatorCard, studioFolder: string, shown: Baked | null, bake: (card: HTMLElement, entry: Omit<Baked, 'saved' | 'closedAt'>) => void,
-  recent: readonly string[], keepRecent: (recent: string[]) => void,
+  settings: Settings, keepRecent: (recent: string[]) => void,
 ): Promise<void> {
   try {
     if (!card.imageUrl) return void new Notice('Ring Studio: this token has no image yet.');
@@ -155,12 +199,12 @@ async function openStudio(
     const subject = await loadSubject(recipe?.subject ?? image);
     if (!subject) return void new Notice("Ring Studio: can't read this token's image.");
     const start: RecipeLook = recipe?.look ?? {
-      ring: RINGS[0].id,
-      ringColour: card.imagePath ? await placedRingColour(app, card.imagePath) : '#ffffff',
-      ringShare: 0.8,
+      ring: settings.ring,
+      ringColour: (card.imagePath ? await placedRingColour(app, card.imagePath) : null) ?? settings.ringColour,
+      ringShare: settings.ringShare,
       background: null,
       backgroundImage: null,
-      mask: 'none',
+      mask: settings.popOut,
       framing: { zoom: 1, x: 0, y: 0 },
     };
     const mask = recipe?.mask ? await greyPixels(recipe.mask).catch(() => null) : null;
@@ -168,7 +212,7 @@ async function openStudio(
     // Edit token after an Apply shows the baked image as a `blob:`, so the stored image is the one it was baked for
     const imagePath = card.imagePath ?? shown?.imagePath ?? null;
     const upload = (files: File[]) => uploadRing(app, studioFolder, card.size, files);
-    new RingStudio(app, subject, start, mask, rings, recent, keepRecent, upload, async (webp, look, subjectFile, maskFile) => {
+    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, async (webp, look, subjectFile, maskFile) => {
       const given = await card.give(webp);
       if (!given) {
         new Notice(`Ring Studio: ${card.creating ? 'Create' : 'Edit'} token did not take the baked image.`);

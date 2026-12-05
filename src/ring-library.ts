@@ -1,7 +1,7 @@
 // The rings the Studio offers (docs/design.md, "Rings"): the two Ring Studio ships, then the vault's. The Atlas ring is Atlas
 // VTT's `src/app/assets/token-ring.webp` (commit a0eb5c2), an original work by Atlas VTT's author under AGPL-3.0,
 // copied unchanged (THIRD_PARTY_NOTICES.md).
-import type { App, TFile } from 'obsidian';
+import { requestUrl, type App, type TFile } from 'obsidian';
 import atlasRing from './atlas-ring.webp';
 import { madeFolder } from './recipes.ts';
 import { foundryFootprint, freeName, ringEdges, ringJson, ringShape, uploadKind, type RingShape } from './rings.ts';
@@ -18,6 +18,34 @@ export const RINGS: readonly RingDesign[] = [
 ];
 
 const RING_IMAGES = new Set(['png', 'webp']);
+
+/** The sample rings in this plugin's repository (`rings/`), each a `.webp` and its `.json`. */
+export const SAMPLE_RINGS = ['Aged brass', 'Brushed silver', 'Forged steel'] as const;
+const SAMPLES_URL = 'https://raw.githubusercontent.com/v3rt1go/ring-studio-for-atlas-vtt/main/rings/';
+
+/** Every ring image in `<Ring Studio folder>/Rings/`, by vault path; nothing read. */
+export function vaultRingFiles(app: App, studioFolder: string): TFile[] {
+  return app.vault.getFiles().filter((file) => file.path.startsWith(`${studioFolder}/Rings/`) && RING_IMAGES.has(file.extension));
+}
+
+/**
+ * Downloads the sample rings into `<Ring Studio folder>/Rings/`, skipping any whose image is already there, so nothing
+ * is overwritten. Returns how many it added.
+ */
+export async function downloadSampleRings(app: App, studioFolder: string): Promise<number> {
+  const folder = await madeFolder(app, `${studioFolder}/Rings`);
+  let added = 0;
+  for (const name of SAMPLE_RINGS) {
+    if (app.vault.getFileByPath(`${folder}/${name}.webp`)) continue;
+    const get = async (extension: string): Promise<ArrayBuffer> => (await requestUrl(`${SAMPLES_URL}${encodeURIComponent(name)}.${extension}`)).arrayBuffer;
+    const [image, json] = await Promise.all([get('webp'), get('json')]);
+    // the .json first: an image without its .json would have its edges detected and a .json written over the download
+    if (!app.vault.getFileByPath(`${folder}/${name}.json`)) await app.vault.createBinary(`${folder}/${name}.json`, json);
+    await app.vault.createBinary(`${folder}/${name}.webp`, image);
+    added++;
+  }
+  return added;
+}
 
 /** The image's pixels at its own size. */
 async function pixelsOf(blob: Blob): Promise<ImageData> {
@@ -48,8 +76,8 @@ async function shapeOf(app: App, file: TFile, footprint: number): Promise<RingSh
  * across): a Foundry ring set gives the frame drawn for that size. One Ring Studio can't read is skipped.
  */
 export async function vaultRings(app: App, studioFolder: string, size: number): Promise<RingDesign[]> {
-  const folder = await madeFolder(app, `${studioFolder}/Rings`);
-  const files = app.vault.getFiles().filter((file) => file.path.startsWith(`${folder}/`) && RING_IMAGES.has(file.extension));
+  await madeFolder(app, `${studioFolder}/Rings`);
+  const files = vaultRingFiles(app, studioFolder);
   const rings: RingDesign[] = [];
   for (const file of files.sort((a, b) => a.path.localeCompare(b.path))) {
     const ring = await vaultRing(app, file, size);
