@@ -117,6 +117,10 @@ If you drop new art on a token outside the Studio, its recipe still has the old 
 
 Ring Studio reads rings from `Ring Studio/Rings/` in your vault. Each ring is an image (PNG or WebP) with a `.json` file of the same name next to it (`gold.webp` and `gold.json`). **Upload ring…** puts both there for you and converts a PNG to a lossless WebP of the same size. It never overwrites a ring that is already there: an upload with the same name becomes `gold 1`, `gold 2` and so on.
 
+### Ready-made rings
+
+The [`rings/`](rings/) folder of this repository has three rings to start with: **Aged brass**, **Brushed silver** and **Forged steel**. To use one, download its `.webp` and `.json` and put both in `Ring Studio/Rings/` in your vault. You can also download only the `.webp` and add it with **Upload ring…**, which writes the `.json` for you. They come under the same licence as Ring Studio.
+
 ### A plain ring
 
 Any square image with a transparent centre and a transparent outside works. Upload the image alone.

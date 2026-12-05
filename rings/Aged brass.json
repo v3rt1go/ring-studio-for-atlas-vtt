@@ -1,0 +1,19 @@
+{
+  "frames": {
+    "ring": {
+      "frame": {
+        "x": -129,
+        "y": -129,
+        "w": 1512,
+        "h": 1512
+      },
+      "ringThickness": 0.0913
+    }
+  },
+  "config": {
+    "defaultColorBand": {
+      "startRadius": 0.6667,
+      "endRadius": 0.7579
+    }
+  }
+}
