@@ -1,0 +1,20 @@
+{
+  "name": "ring-studio-atlas-vtt",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs watch",
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "reload": "npm run build && obsidian vault=test-vault plugin:reload id=ring-studio-atlas-vtt",
+    "shot": "sh scripts/obsidian-shot.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.16.0",
+    "typescript": "^7.0.2"
+  }
+}

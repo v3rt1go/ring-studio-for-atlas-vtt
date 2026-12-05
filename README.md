@@ -1,0 +1,215 @@
+# Ring Studio for Atlas VTT
+
+An [Obsidian](https://obsidian.md) plugin for [Atlas VTT](https://github.com/atlas-vtt/atlas-vtt). It bakes token images with a ring of your choice, a background, and a subject that can pop out over the ring, the way Foundry VTT's dynamic token rings do.
+
+Ring Studio is a community plugin. It is not made, endorsed or supported by Atlas VTT or Atlas Online.
+
+![The Ring Studio open over Edit token](docs/img/studio.png)
+
+## What it does
+
+- Adds a **Ring Studio** button to every token in Atlas' **Create token** and **Edit token** windows.
+- Draws a background, your token art inside a ring, the ring, and the parts of the art you allow on top of the ring.
+- Saves the result as the token's image (a 400 × 400 WebP) and switches Atlas' own ring off for that token, on open and closed maps alike.
+- Because the ring is part of the image, every player sees it, including players on Atlas Online who don't have the plugin.
+- Remembers how each token was made, so you can open the Studio again and change one thing.
+
+## Requirements
+
+- Obsidian desktop (Windows, macOS or Linux). Mobile is not supported.
+- Atlas VTT. Tested with Atlas 0.22.1. Ring Studio reaches into parts of Atlas that have no official API, so a new Atlas release can break it until Ring Studio is updated.
+
+## Install
+
+Ring Studio is not in Obsidian's community plugin list yet.
+
+**With BRAT** (gets updates automatically):
+
+1. Install and enable the [BRAT](https://obsidian.md/plugins?id=obsidian42-brat) plugin from *Settings → Community plugins → Browse*.
+2. Run the command *BRAT: Add a beta plugin for testing* (or open BRAT's settings and choose *Add beta plugin*).
+3. Enter `https://github.com/v3rt1go/ring-studio-for-atlas-vtt` and choose *Add plugin*.
+4. Turn on **Ring Studio for Atlas VTT** in *Settings → Community plugins*.
+
+**By hand:**
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/v3rt1go/ring-studio-for-atlas-vtt/releases/latest).
+2. In your vault, make the folder `.obsidian/plugins/ring-studio-atlas-vtt/` (`.obsidian` is hidden; on macOS press `Cmd+Shift+.` in Finder to show it).
+3. Put the three files in it.
+4. In Obsidian, open *Settings → Community plugins*, turn off *Restricted mode* if it is on, reload the list, and turn on **Ring Studio for Atlas VTT**.
+
+To update by hand, replace the three files with the ones from the newer release and reload Obsidian.
+
+## Using the Studio
+
+1. In Atlas, open **Create token** or **Edit token**. Each token card has a **Ring Studio** button next to its *Token ring* switch.
+2. Click it. The Studio opens with the card's image as the **subject**.
+3. Set up the token (each step is described below), then click **Apply**. The new image appears on the card.
+4. Click Atlas' own **Create** or **Update** to save the token, as usual.
+
+Placed tokens that use the image get the new picture, and Ring Studio switches their Atlas ring off. If you switch the Atlas ring back on later, Atlas draws its ring around the baked one, so you get two rings.
+
+### Subject
+
+The subject starts as the card's image. **Choose another image…** picks a file from your computer, and **From the vault…** an image from the vault.
+
+**For best results, choose art with a transparent background.** Ring Studio doesn't remove backgrounds: cut the art out in another tool first, then choose the result. A PNG is fine: the token is saved as an optimised 400 × 400 WebP.
+
+Atlas crops edited token images to a circle when it saves them, so the art outside the circle is lost. For a pop-out you need the original art. The Studio tells you when the image has no transparent background.
+
+Animated images (GIF, animated WebP, APNG) can't be baked.
+
+### Ring
+
+![The ring row and the vault ring picker](docs/img/rings.png)
+
+The row shows the **Atlas ring**, a **plain band**, and the last three rings you used from your vault.
+
+- **From the vault…** lists every ring in the `Ring Studio/Rings` folder, with a preview of each.
+- **Upload ring…** copies a ring into that folder. See [Adding rings](#adding-rings).
+- A small badge on a ring means it brings its own background.
+
+**Ring colour** tints the whole ring. It starts from the Atlas ring colour of a token already placed with this image, or white.
+
+**Ring share** (0.6 to 1.0) sets how much of the token's cell the ring fills. The default is 0.8.
+
+### Background
+
+- **None**: see-through around and inside the ring.
+- **Colour**: a flat colour behind the subject.
+- **Image**: any image from the vault, filling the ring's circle.
+- **Ring set's**: the background that came with a Foundry ring set, if it has one.
+
+### Framing
+
+Drag the large preview to move the subject. Scroll or pinch to zoom around the pointer, or use the zoom slider for small steps. The small previews show the subject alone, the subject with the mask, and the token at map size.
+
+Frame the subject before you set the mask: the mask stays where the ring is, not where the art is.
+
+### Pop-out
+
+Turn on **Pop-out** to let parts of the subject show over the ring. Choose where:
+
+| Preset | The subject shows over the ring |
+|---|---|
+| Top | in the top half (heads and shoulders) |
+| Bottom, Left, Right | in that half |
+| All | everywhere |
+
+Only the subject's non-transparent parts are drawn over the ring. Art with a solid background covers the ring, so use art with a transparent background.
+
+**Edit mask** opens the mask editor for a custom mask:
+
+![The mask editor](docs/img/mask-editor.png)
+
+- **Line**: drag to move the line that separates "over the ring" from "inside the ring", turn it, and soften its edge.
+- **Brush**: paint where the subject may show over the ring, or erase it. Set the brush size and softness.
+- Keys: `[` and `]` change the brush size, `X` switches between paint and erase, `Cmd+Z` / `Ctrl+Z` undoes.
+
+Changing the line starts the mask again from that line. Undo brings back your painting.
+
+### Changing a token later
+
+Ring Studio saves a **recipe** for every token it bakes: subject, ring, colour, background, mask, framing and ring share. Open the Studio on the same token again and it starts where you left off. Recipes follow their token image when you rename it.
+
+If you drop new art on a token outside the Studio, its recipe still has the old subject. Choose the new image in the Studio to replace it.
+
+## Adding rings
+
+Ring Studio reads rings from `Ring Studio/Rings/` in your vault. Each ring is an image (PNG or WebP) with a `.json` file of the same name next to it (`gold.webp` and `gold.json`). **Upload ring…** puts both there for you and converts a PNG to a lossless WebP of the same size. It never overwrites a ring that is already there: an upload with the same name becomes `gold 1`, `gold 2` and so on.
+
+### A plain ring
+
+Any square image with a transparent centre and a transparent outside works. Upload the image alone.
+
+Ring Studio finds the ring by its transparency: the outermost band of mostly opaque circles around the centre. It writes the `.json` for you and shows where it found the inner edge, for example "Ring found: inner edge 0.67 of the image".
+
+If it gets the edges wrong, edit the numbers in the `.json`:
+
+```json
+{
+  "frames": {
+    "ring": {
+      "frame": { "x": -25, "y": -25, "w": 1050, "h": 1050 },
+      "ringThickness": 0.12
+    }
+  },
+  "config": { "defaultColorBand": { "startRadius": 0.6667, "endRadius": 0.7867 } }
+}
+```
+
+- `frame` is a square centred on the ring. Its half width is 1.5 × the ring's inner radius, so the frame may reach past the image.
+- The ring's inner edge is ⅔ of the frame's half width from the centre.
+- `ringThickness` is the band's width, in frame half widths.
+- `defaultColorBand` is there so the file also works in Foundry. Ring Studio doesn't read it.
+
+### A Foundry ring set
+
+A Foundry VTT ring set is one sprite sheet with a ring for each token size and, often, a background for each. Its `.json` lists the frames. Upload the sheet **and** its `.json` together.
+
+What Ring Studio reads from the `.json`:
+
+| Field | Meaning |
+|---|---|
+| `frames.<name>-ring` | A ring frame: `frame` (x, y, w, h on the sheet), `gridTarget`, `ringThickness`. |
+| `frames.<name>-ring-bkg` | The background for the ring frame of the same name (optional). |
+| `gridTarget` | The token size the frame is drawn for, in cells across. |
+| `ringThickness` | The band's width, in frame half widths. The inner edge is always ⅔ of the half width. |
+| `config.defaultColorBand` | Where Foundry tints the ring. Ring Studio tints the whole ring and ignores it. |
+
+Ring Studio picks the frame whose `gridTarget` is closest to the token's size in Atlas. On a tie it takes the larger frame.
+
+| Atlas size | Tiny | Small | Medium | Large | Huge | Gargantuan |
+|---|---|---|---|---|---|---|
+| `gridTarget` | 0.5 | 1 | 1 | 2 | 3 | 4 |
+
+### Making your own ring set
+
+This repository has a small example set in [`docs/example-ring-set/`](docs/example-ring-set/): a Medium and a Large ring, each with a background. The script that drew it, [`docs/scripts/example-ring-set.py`](docs/scripts/example-ring-set.py), shows every number.
+
+1. Draw each ring on a square, transparent canvas. Put the ring's inner edge at ⅔ of the half width from the centre, and make the band `ringThickness` half widths wide (0.12 in the example). Draw the ring in white or light grey: Ring Studio tints it with the ring colour.
+2. Optionally draw a background of the same size for each ring. Ring Studio draws it inside the ring.
+3. Place all the squares side by side on one sheet.
+4. Write the `.json`. For each square, add a frame named `<size>-ring` or `<size>-ring-bkg` with its position on the sheet, and give each ring frame its `gridTarget` and `ringThickness`:
+
+```json
+{
+  "frames": {
+    "med-ring-bkg": { "frame": { "x": 0, "y": 0, "w": 512, "h": 512 } },
+    "med-ring": { "frame": { "x": 512, "y": 0, "w": 512, "h": 512 }, "gridTarget": 1, "ringThickness": 0.12 },
+    "lrg-ring-bkg": { "frame": { "x": 1024, "y": 0, "w": 1024, "h": 1024 } },
+    "lrg-ring": { "frame": { "x": 2048, "y": 0, "w": 1024, "h": 1024 }, "gridTarget": 2, "ringThickness": 0.12 }
+  },
+  "meta": { "image": "example-rings.webp" }
+}
+```
+
+5. In the Studio, click **Upload ring…** and choose the sheet and the `.json` together.
+
+Ring sets made for Foundry VTT are built the same way, so many work as they are. Check a ring set's licence before you use it: some only allow use in Foundry.
+
+## Limits
+
+- The baked image is 400 × 400 px, because Atlas resizes still token images to 400 px. Large and bigger tokens are stretched from it.
+- Pop-out stays inside the token's cell.
+- Animated art can't be baked.
+- The mask is fixed to the ring, so frame the subject first.
+- Ring Studio is only tested on Obsidian desktop. It isn't tested with Obsidian Sync.
+
+## Files Ring Studio writes
+
+In your vault, under the Ring Studio folder (`Ring Studio` unless you change it in the plugin's settings; changing it moves nothing, so move the old folder yourself):
+
+- `Rings/`: rings you upload and the `.json` files Ring Studio writes for them.
+- `Recipes/`: a recipe (`.json`) for each baked token, the copy of its original art (`.subject.<ext>`), and a custom mask (`.mask.png`) if you painted one.
+
+Ring Studio also saves the token image you bake (through Atlas' own Create or Update) and switches off the Atlas ring of placed tokens in your `.atlasmap` files.
+
+## Network use
+
+None. Ring Studio works offline and sends nothing anywhere.
+
+## Licence
+
+Ring Studio is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). It includes the Atlas VTT token ring and code adapted from Atlas VTT (AGPL-3.0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+How it is built and why: [docs/design.md](docs/design.md) and [docs/adr/](docs/adr/).

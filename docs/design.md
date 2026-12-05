@@ -1,0 +1,183 @@
+# Ring Studio: design and as-built record
+
+Status, 2026-12-05: built, first in the Tabletop QoL plugin (its dynamic-rings module), then moved into this standalone plugin: the Ring Studio in Create token and Edit token, recipes, vault rings, background images; the ring picker; the mask editor and five presets. Decisions at the end, ADRs 0004 and 0005. Next: the upstream per-token overlay (later).
+
+The idea comes from Foundry VTT's dynamic token rings: the token's art pops out over its ring, for example a head and shoulders rising above the top of the frame. The user sets it up in Atlas' Create token and Edit token dialogs (the token creator, `.atlas-token-creator`), from the **Token ring** button.
+
+## Sources read
+
+| Source | What it gave |
+|---|---|
+| foundryvtt.com/article/dynamic-token-rings (V13) | The three layers and their order; the ⅔ rule; image sizes; ring spritesheets |
+| Foundry's anatomy picture (`dynamic-token-ring-anatomy-2024-06-14.webp`) | Background + Ring + Subject = Token; the subject's head and shield reach past the ring |
+| i.redd.it/pr2hh5n221ja1.png | A 1024 px ring with a glass background, the kind of ring a set ships |
+| github.com/ChasarooniZ/More-Dynamic-Token-Rings (SETT), commit `44ba169` | How ring sets are packed: spritesheet `.webp` + `.json`, one ring and one background per grid size, `ringThickness`, `defaultColorBand`; its custom ring guide |
+| reddit.com/r/FoundryVTT/comments/1myzhjw (tutorial) | **Not read**: Reddit refuses automated fetches. The owner can paste its text if anything in it should change this plan |
+
+## How Foundry does it
+
+A dynamic token is three pictures kept apart and drawn together:
+
+1. **Background**: a colour and a texture, drawn first, inside the ring.
+2. **Ring**: the frame. One ring texture for every token in a world; a colour band on it can be tinted and animated.
+3. **Subject**: the creature's art **with no background** (a cut-out, transparent PNG or WebP), drawn **above** the ring.
+
+The rule that makes art pop out: the subject's canvas puts the ring's inner edge ⅔ of the way out from the centre. The outer ⅓ is padding for the ring. Any subject pixel inside the ring's circle sits on the background; any subject pixel in the padding is drawn over the ring, so it "pops out". Whatever must stay behind the ring has to be erased from the subject by the artist. Foundry has no mask: the art's transparency is the mask.
+
+Per token, Foundry offers: ring on/off, ring colour, background colour, subject texture, subject scale and scale correction, and ring effects (pulse, gradient, wave, invisibility). Recommended subject sizes: 512 px for 1×1, 1024 px for 2×2 and 3×3, 2048 px for 4×4.
+
+A ring set (SETT's JSON) holds, per size (`med`, `lrg`, `hge`, `gnt`): a `*-ring` frame with `gridTarget` and `ringThickness` (for example 0.046 of the frame), a `*-ring-bkg` frame, and `config.defaultColorBand` (`startRadius` 0.589, `endRadius` 0.9).
+
+## What we add to the idea: masks
+
+Foundry needs art that was cut out with the ring in mind. Most art people have is not. Our **pop-out mask** says *where* the subject may be drawn over the ring; everywhere else the subject is clipped to the inside of the ring as Atlas does today. The art's own transparency still decides the silhouette: a mask over an opaque rectangle would just cover the ring, so pop-out needs a cut-out subject.
+
+Presets (`img/masks/mask-*.png`, drawn by `scripts/dynamic-ring-masks.py`; purple = pop-out allowed):
+
+![masks](img/masks/masks-overview.png)
+
+| Preset | Pops out |
+|---|---|
+| none | Nowhere: the subject stays inside the ring (a classic token, but with our ring and background). Pop-out off |
+| top, bottom, left, right | The half of the canvas on that side of the centre |
+| all | Everywhere: the whole subject is above the ring |
+| top-left, top-right | Both halves together. No longer offered; an older recipe with one still bakes, and opens in the Studio as a custom mask |
+
+A mask is a greyscale picture the size of the canvas (400 × 400, the bake size), white where the subject may be drawn over the ring. The presets are drawn in code, so they need no files; the PNGs here only illustrate them. Each shown preset is a **cut line** (`PRESET_LINES`, `lineMask`): an angle pointing to the pop-out side, the line's distance from the centre that way and a feathered edge, as shares of the canvas; top is the line through the centre, all puts it on the canvas' bottom edge.
+
+### Mask editor (as built)
+
+- **Edit mask**, beside the presets, opens the editor in the left column under the Subject / Masked / Map size thumbnails; the large preview above stays the live result. **Done** closes it; the preset row then shows a selected **Custom** thumbnail.
+- The canvas: the subject at its current framing, faded; purple where the subject may cover the ring; the ring's outline; the inside of the ring (its inner radius at the current ring share) greyed and never painted, since the subject always shows there. The hint says "Mask stays with the ring: frame the subject first": the mask is fixed to the canvas, so moving or zooming the subject later moves it under the mask.
+- **Line**: starts from the chosen preset's line. Drag anywhere to move the line (grow or shrink the pop-out), drag the round handle to turn it; a Softness slider feathers the edge. Changing the line starts the mask again from it; Cmd+Z brings the painting back.
+- **Brush**: Paint / Erase, Size (radius 2–80 canvas pixels), Softness (share of the radius feathered). Starts from the line's result. A stroke only raises pixels to its value (lowers, erasing), so going over a place doesn't build up a soft edge (`paintStroke`). The canvas shows the brush outline at the pointer.
+- Keys, only while the editor is open and not while typing in a text field: `[` and `]` size, X swaps Paint and Erase, Cmd+Z (Ctrl+Z) undoes the last stroke or line change (up to 30; the history is dropped on Done).
+- Choosing a preset over a painted mask asks first.
+- Cost while painting: the stroke itself touches only the brush's box; the editor canvas redraws once per animation frame; the bake (a 400 × 400 pixel loop) is coalesced as before, one at a time with one more after.
+
+## How it fits Atlas
+
+### Baked into one WebP (ADR 0004)
+
+Atlas draws a token as its art clipped to a disc, then its Atlas ring, tinted (`SpriteFactory.createTokenRing`). It can't draw a different ring per token or art above the ring, and the official API's `tokens.addOverlay` draws the same picture over every token. So Ring Studio **bakes**: background, ring and subject drawn into one transparent WebP that becomes the token image, with the Atlas ring off. Players and Atlas Online see it as ordinary token art; the only reach is the creator's DOM. Atlas keeps a still WebP that fits its 400 px token preset (`IMAGE_PRESETS.token`) as it is, alpha included (`imageProcessing.ts`), so we bake at 400 × 400. A bigger still image is no sharper for a Large token: the creator fits every still token image into that preset (`optimizeUpload`, `tokenImages.ts`); only animated images and videos are kept at their size.
+
+Rejected: a bigger token (size drives footprint, snapping and the size menu) and live layers in Atlas' renderer (users with this plugin only, not Atlas Online, breaks with Atlas' token drawing). The upgrade path is a per-token overlay in the official API, offered upstream.
+
+What baking costs:
+
+- Atlas fits ring-less art to the cell: its longest side fills the Atlas ring's outer diameter, which for a 1×1 token is exactly the cell (`tokenArtBox`, `tokenSizing.ts`). The baked ring is the ring share of that, 0.8 by default, so it doesn't line up with Atlas rings. Atlas' creator crop circle is also 80% of its well (`TOKEN_CROP_FRACTION`).
+- No ring effects (pulse, wave) and no Atlas Ring colour menu: the colour is chosen when baking.
+- **Placed tokens keep their ring flag.** The creator's save overwrites the token image, which reaches every placed token (they hold its path; `storedTokenImage.ts`, `TokenRenderer.refreshArt`), but each placed token copied `showRing` when it was placed (`tokenSpawnData.ts:80`) and the creator never calls `setTokenRing`. Plugins can't call that function (a bundled module function, not on the official API or the plugin instance), so once the creator saves the baked image Ring Studio does what it does: the ring off on every token placed with the image, on open maps (no undo step) and in closed `.atlasmap` files, then `atlas-vtt:refresh-assets`. The library record's ring is the creator's own save.
+- Turning the Atlas ring back on (from a statblock, say) draws a second ring around the baked one. Ring Studio doesn't guard it; the Ring Studio says so.
+
+### Layers, bottom to top
+
+On a 400 × 400 canvas, ring centred, ring outer diameter `ring share × 400`, ring inner radius from the ring's definition:
+
+1. **Background**: a colour, an image, or nothing (the map shows through), clipped to a circle a little larger than the ring's inner edge, so it tucks under the ring.
+2. **Subject, inside**: the subject at its zoom and offset, clipped to the ring's inner circle.
+3. **Ring**: the ring image at the ring share; a colourable ring is tinted with the chosen colour.
+4. **Subject, popping out**: the same subject again, clipped to the pop-out mask and to the canvas.
+
+Where the mask's edge crosses the inside of the ring, layers 2 and 4 draw the same pixels, so no seam shows.
+
+### Rings
+
+Shipped in git, and nothing else:
+
+- **Atlas ring** (`atlasvtt/src/app/assets/token-ring.webp`), the default. Atlas' author made it and it is under Atlas' AGPL-3.0 (`THIRD_PARTY_NOTICES.md`); copied with attribution.
+- **Plain band**, drawn in code, colourable.
+
+Every other ring comes from the user's vault: the Studio lists the ring images in `<Ring Studio folder>/Rings/`. The README shows how to add one, a Foundry ring set included (SETT's rings are licensed "only for use of this module", and Foundry's own rings are Foundry's, so neither ships).
+
+A ring image's `.json` sits beside it (`gold.webp` → `gold.json`), in the layout Foundry ring sets use (a sprite sheet `frames` map with a `*-ring` frame, `ringThickness`, `config.defaultColorBand`), written by us with only the fields we read, so one file serves both. From a Foundry ring set we take the `*-ring` frame drawn for the token's size (its `gridTarget`, the footprint in cells: Atlas' tiny, small, medium, large, huge, gargantuan as 0.5, 1, 1, 2, 3, 4; the nearest, the larger frame on a tie; the size read from the card's size menu, Medium where unread) and the `*-ring-bkg` frame of the same name, the ring set's background, drawn at the ring frame's scale and centre. A ring image with no `.json` gets one: Ring Studio finds the ring's edges from the image's transparency (the outermost band of mostly opaque circles about the centre) and writes them. A user corrects a wrong detection by editing the numbers.
+
+How the numbers map, measured on three SETT rings: a frame puts the ring's inner edge ⅔ of its half width out from its centre (measured 0.664 to 0.676), and its outer edge `ringThickness` further (in half widths; within 0.02 of it). `defaultColorBand` is only where Foundry tints and isn't read. The file Ring Studio writes has one frame, `ring`, centred on the image, its half width 1.5 × the inner edge (so it may reach past the image), and `defaultColorBand` set to the ring. Limit: a ring thicker than half its inner radius is cut at that frame.
+
+For testing only, Foundry ring sets (SETT, commit `44ba169`) go into the test vault's `Rings/` folder, never into git.
+
+## What the user sees
+
+In the token creator (Create token and Edit token), each image tile ("card": its picture in the crop circle, its tags, its **Token ring** switch) gets a **Ring Studio** button beside Atlas' Token ring switch, which stays as it is. The rail's "for all" controls get no Ring Studio button. While the module is off, nothing is added.
+
+**Ring Studio** is a window over the creator (an Obsidian `Modal` with Atlas' modal classes, as Atlas' own windows):
+
+- Left: the live preview at map size and at a large size, over a checkered or map-like backdrop.
+- **Subject**: starts as the card's image; "Choose another image…" picks a file or a vault image. Edited tokens are saved cropped to the circle (`prepareSaveImage`), so the art outside the circle is gone; the Studio says so and asks for the original art when the image has no transparency. An **animated** subject (GIF, WebP, APNG; `keptArtOf`) can't be baked: the Studio's pop-out and Apply are disabled with "animated art can't be baked yet".
+- **No background removal** (ADR 0005): the user cuts the art out in another tool and chooses the result; the Subject row says so. Removed before 1.0, with the colour key and the AI removal it had.
+- **Ring**: thumbnails of the shipped rings, then the recent ones; "From the vault…" and "Upload ring…" (the ring picker, below). The colour starts from the Atlas ring colour of a token placed with the image (open maps first, then closed ones), else white: library tokens have no ring colour, only placed ones do.
+- **Background**: none, colour, image (a vault image, picked like the subject's, covering the ring's circle), or the ring set's (a Foundry ring set's `*-ring-bkg`; nothing for a ring without one). The recipe keeps it as `backgroundImage`: a vault path, or `ring`.
+- **Pop-out**: a switch; when on, the mask presets as small pictures and Edit mask (the mask editor, below). A subject that isn't cut out gets an inline warning ("this image has no transparent background; pop-out will cover the ring") but can still be baked.
+- **Zoom and position**: a slider (0.5 to 3) for fine steps; in the large preview, scroll or pinch to zoom about the pointer, and drag to move.
+- **Ring share**: a slider from 0.6 to 1.0, starting at 0.8.
+- **Apply**: bakes the WebP and hands it to the creator as the card's new image, Atlas' ring off. The creator's own **Create** or **Update** saves it as usual (thumbnails, collection, tags, size, overwriting the stored image so placed tokens update), and Ring Studio switches the ring off on placed tokens.
+
+How the baked image gets into the creator, without touching its state: as a dropped file on `.atlas-token-creator__window` (React `onDrop`, `useFileDrop`). In Edit token, Ring Studio clicks Atlas' ring switch off first (the drop copies the card's ring, and a ring crops the image to a circle), then drops a WebP named after the card, since Atlas names the card from the file and renames a stored image whose format changes; `TokenCreator.handleFiles` replaces the image and keeps tags, ring and size. Confirmed in Obsidian 1.15 with Atlas 0.22.1. In Create token a drop adds a card at the end, with the rail's ring and no tags, size or statblock: Ring Studio drops the WebP under a name no other card has, finds that card (scrolling the grid, which only mounts the rows in view), types the source card's name into it, clicks its ring off, then removes the source card with its own remove button. The source card's tags, size and statblock link are not carried over (checked in Obsidian, #4: only the source card is replaced).
+
+### Ring picker (as built)
+
+- The row: the Atlas ring and the plain band, always first; then the **recent** rings, the last 3 vault rings baked with, newest first, kept in the plugin's saved data (`recentRings`, vault paths; a ring no longer in the Rings folder is dropped). A vault ring chosen that isn't recent shows after them until the Studio closes.
+- **From the vault…**: an Obsidian suggest modal over every ring in `<Ring Studio folder>/Rings/`, with thumbnails, filtered by typing. The ring picked becomes recent at once.
+- **Upload ring…**: a file picker taking one PNG or WebP, or one and its `.json`. What it is, by `uploadKind`:
+  - image + a `.json` with at least one `*-ring` frame: a ring set; the line says "Ring set: 5 sizes, with backgrounds".
+  - image alone, wider than 1.5 × its height: a ring set's sprite sheet without its `.json`: "This looks like a ring set; add its .json too", nothing imported.
+  - image alone with a ring in its transparency: a ring; its `.json` is written as for any vault ring; the line says "Ring found: inner edge 0.67 of the image" (inner radius over half the image's width).
+  - anything else: a line saying so, nothing imported.
+  The image (and the `.json`, as uploaded) is copied into the Rings folder under the image's name, or `name 1`, `name 2`… where a ring image or `.json` of that name is there already: nothing is overwritten. A PNG is saved as a WebP of the same size at quality 1, Chromium's lossless mode (a side over 16383 px stays PNG). Checked in Obsidian on a 1254 px ring: 720 KB to 504 KB, alpha exact, opaque pixels exact; see-through edge pixels shift colour by up to 8 levels (more where nearly invisible), because a canvas keeps colour premultiplied by alpha, which drawn on the map is at most about one level, and a ring set's `.json` then names the `.webp` in `meta.image`. Not Atlas' image optimizer: plugins can't reach it, and its token preset would shrink a sheet to 400 px and break its frames. An uploaded ring is chosen and becomes recent.
+- A ring that brings its own background (a ring set's `*-ring-bkg` for the token's size) gets a small badge in the corner of its thumbnail, in the row and in the picker.
+
+### Editing it again
+
+The baked image can't be taken apart, so the Studio keeps a **recipe**: subject (a copy of the original art, beside the recipe), ring, colour, background, mask, zoom, offset, ring share. A custom mask is `mask: "custom"` with its `maskLine` and `maskImage`, a greyscale PNG beside the recipe (`<encoded image path>.mask.png`); a later bake with a preset trashes it. Reopening restores it; where the PNG is gone, the line is used. Stored in `<Ring Studio folder>/Recipes/`, keyed by the token image's path, so it syncs with the vault. Opening the Studio on a token with a recipe starts from it. A recipe whose image no longer exists is ignored; a renamed image's recipe moves with it. The recipe isn't checked against the image's bytes, because Atlas saves the image again (re-encoded) on later edits and that must not lose the original subject. So art dropped over the token image outside the Studio keeps the old recipe: the Studio opens on the old subject until another is chosen.
+
+As built: a recipe is `<encoded image path>.json`, its subject copy `<encoded image path>.subject.<ext>`: the subject as baked. It is written once the creator saves: in Edit token on the first write of the token image after Apply, whatever its size, in Create token when a new file has the baked image's bytes (Atlas keeps a 400 px WebP as it is). A baked image waits for its save while the creator is open and for 10 s after it closes (Update closes it while the image is still being written); after a Cancel, a later save of the same image isn't taken as the bake's, so no recipe is written and no placed token loses its ring. Until the save, reopening the Studio on the card the baked image went to starts from what was applied.
+
+### Ring Studio folder
+
+The plugin's one setting: the folder in the vault for rings and recipes, any folder the user picks (`Atlas VTT/Ring Studio`), default `Ring Studio`. `Rings/` and `Recipes/` are made in it when first needed. Changing the setting moves nothing: Ring Studio reads the new folder and the user moves the old one in Obsidian.
+
+## Code
+
+| Path | What |
+|---|---|
+| `src/atlas/dom.ts` | Creator names: `.atlas-token-creator`, `.atlas-token-creator__window`, `.atlas-token-ring-toggle`, the card, its image and its remove button |
+| `src/atlas/internals.ts` | `addToCreatorCards(make)`: the Studio button on every token card of Create token and Edit token; a card's `give(image)`: ring off and the drop in Edit token, the replacing drop in Create token; `placedRingColour`; `turnOffPlacedRings`, Ring Studio's own `setTokenRing(…, false)` |
+| `src/atlas/maps.ts` | Map files: a placed token's ring colour; tokens of an image with the ring off |
+| `src/animated.ts` | Animated subject detection, copied from Atlas (`THIRD_PARTY_NOTICES.md`) |
+| `src/main.ts` | The plugin: its setting, the Studio button, recipes kept with their token images |
+| `src/bake.ts` | The four layers on a canvas, to a WebP `Blob`; pure apart from the canvas |
+| `src/masks.ts` | Presets as cut lines; a line mask; brush strokes on mask pixels (pure) |
+| `src/mask-editor.ts` | The Studio's mask editor: Line and Brush tools, keys, undo |
+| `src/rings.ts` | Reading and writing the ring `.json`; edge detection; the recent list, what an upload is, a free name (pure) |
+| `src/ring-library.ts` | Atlas ring, plain band, vault rings (`<Ring Studio folder>/Rings/`, their `.json` written when missing); Upload ring… |
+| `src/background.ts` | Whether a subject has transparency |
+| `src/studio.ts` | The Ring Studio window |
+| `src/recipes.ts` | Reading and writing recipes in the vault; a recipe's text, read back only while it is good (pure) |
+
+Settings: the Ring Studio folder (`folder`). Also saved: `recentRings`, shown nowhere in the settings.
+
+Tests: `bake` and `masks` on a small canvas (a pixel above the ring in a top mask is the subject's, below it the ring's), the line mask from position, angle and softness, brush strokes (paint, erase, soft edge, the ring's inside untouched), the recipe round trip with a custom mask and an older top-left recipe, ring `.json` read on a Foundry fixture (ring and background frames) and the edge detection on a drawn ring, a background image under the ring, the recipe round trip, the recent list (dedupe, newest first, three, gone rings dropped), upload classification (set, ring, sprite sheet without `.json`) and the free name on a clash. Checked in Obsidian with stock Atlas 0.22.1 (`CLAUDE.md`, "Checking a change in Obsidian"): edit a placed token, bake it, see it on the map with no second ring, in the player window and after a reload.
+
+## Steps
+
+1. **Bake** with the plain band, presets and a background colour, from a test command, with no UI in Atlas: proves the look and the 0.8 ring share on a real map. SETT test rings into the test vault.
+2. **Creator hook**: the Studio button, the Studio, the drop into Edit token, the ring off on placed tokens, the Atlas ring.
+3. Create token (remove and replace), recipes, the Ring Studio folder, vault rings and their `.json`.
+4. Background images; the README's ring guide and network notice.
+5. Painted masks: the mask editor. Later: the upstream per-token overlay.
+
+## Decisions (grilled 2026-12-05)
+
+| # | Decision |
+|---|---|
+| Route | Bake one WebP, Atlas ring off, also on placed tokens (ADR 0004) |
+| Button | Ring Studio button beside Atlas' Token ring switch, per card; no menu, no "for all" |
+| Storage | Recipes and subject copies in the vault, under the Ring Studio folder; users add rings there too |
+| Art not cut out | Warn and allow; the user cuts the art out in another tool (ADR 0005) |
+| Rings shipped | Atlas ring (default) and the plain band; Foundry/SETT rings only in the test vault |
+| Ring share | Slider 0.6–1.0, default 0.8, in the recipe |
+| Ring colour | Starts from the token's Atlas ring colour |
+| Animated subject | Pop-out and Apply disabled |
+| Ring `.json` | Foundry ring set layout, written by us; generated from transparency when missing |
+| Atlas ring back on | Not guarded; the Studio says so |
+| Ring effects | None: a baked image is still |

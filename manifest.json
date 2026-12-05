@@ -1,0 +1,10 @@
+{
+  "id": "ring-studio-atlas-vtt",
+  "name": "Ring Studio for Atlas VTT",
+  "version": "0.1.0",
+  "minAppVersion": "1.11.0",
+  "description": "Bakes Atlas VTT token images with a ring of your choice, a background, and a subject that pops out over the ring. A community plugin, not made, endorsed or supported by Atlas VTT.",
+  "author": "Alex Griciuc",
+  "authorUrl": "https://github.com/v3rt1go",
+  "isDesktopOnly": true
+}
