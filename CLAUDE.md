@@ -16,3 +16,7 @@ The test vault (`../test-vault`, stock Atlas, this repo linked in as `.obsidian/
 4. Screenshots: `npm run shot -- <absolute path>.png` brings Obsidian to the front, takes the shot and gives focus back. Look at it before any scripted click: the owner may be using Obsidian.
 
 Public screenshots show only Atlas' starter tokens, the Atlas ring, the plain band and `docs/example-ring-set/`. Never third-party ring sets.
+
+## Where planning lives
+
+Issues, milestones, plans and decisions for this plugin live in the private repository `v3rt1go/tabletop-suite` (local `../atlas-extensions`, start at `docs/HANDOFF.md`). File issues there: `gh … -R v3rt1go/tabletop-suite`, never on this repository. Commit here as you work; push this repository only when publishing a release.
