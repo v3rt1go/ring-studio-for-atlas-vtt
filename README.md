@@ -69,6 +69,8 @@ Placed tokens that use the image get the new picture, and Ring Studio switches t
 
 **Ring Color on a placed token.** Atlas' *Ring Color* menu still marks one token: on a baked token, Ring Studio draws a thin band in that colour around it, at the cell's edge, so you can tell it apart from others with the same image. *Default* removes it. The token keeps its statblock and number. Your map and the player window show the band; players on Atlas Online don't, because it is drawn by the plugin.
 
+![Three baked tokens of the same image, each with its own Ring Color band (top), beside Atlas' own tinted ring (bottom)](docs/img/ring-color.jpg)
+
 ### Subject
 
 The subject starts as the card's image. **Choose another image…** picks a file from your computer, and **From the vault…** an image from the vault.
