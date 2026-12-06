@@ -66,7 +66,7 @@ Rejected: a bigger token (size drives footprint, snapping and the size menu) and
 What baking costs:
 
 - Atlas fits ring-less art to the cell: its longest side fills the Atlas ring's outer diameter, which for a 1×1 token is exactly the cell (`tokenArtBox`, `tokenSizing.ts`). The baked ring is the ring share of that, 0.8 by default, so it doesn't line up with Atlas rings. Atlas' creator crop circle is also 80% of its well (`TOKEN_CROP_FRACTION`).
-- No ring effects (pulse, wave) and no Atlas Ring colour menu: the colour is chosen when baking.
+- No ring effects (pulse, wave). The ring's colour is chosen when baking; Atlas' Ring Color menu on a placed token draws a band in that colour around it instead, drawn by Ring Studio and not seen on Atlas Online (ADR 0006).
 - **Placed tokens keep their ring flag.** The creator's save overwrites the token image, which reaches every placed token (they hold its path; `storedTokenImage.ts`, `TokenRenderer.refreshArt`), but each placed token copied `showRing` when it was placed (`tokenSpawnData.ts:80`) and the creator never calls `setTokenRing`. Plugins can't call that function (a bundled module function, not on the official API or the plugin instance), so once the creator saves the baked image Ring Studio does what it does: the ring off on every token placed with the image, on open maps (no undo step) and in closed `.atlasmap` files, then `atlas-vtt:refresh-assets`. The library record's ring is the creator's own save.
 - Turning the Atlas ring back on (from a statblock, say) draws a second ring around the baked one. Ring Studio doesn't guard it; the Ring Studio says so.
 

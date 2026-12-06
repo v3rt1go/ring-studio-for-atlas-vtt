@@ -67,6 +67,8 @@ A token that has a recipe always opens as it was baked.
 
 Placed tokens that use the image get the new picture, and Ring Studio switches their Atlas ring off. If you switch the Atlas ring back on later, Atlas draws its ring around the baked one, so you get two rings.
 
+**Ring Color on a placed token.** Atlas' *Ring Color* menu still marks one token: on a baked token, Ring Studio draws a thin band in that colour around it, at the cell's edge, so you can tell it apart from others with the same image. *Default* removes it. The token keeps its statblock and number. Your map and the player window show the band; players on Atlas Online don't, because it is drawn by the plugin.
+
 ### Subject
 
 The subject starts as the card's image. **Choose another image…** picks a file from your computer, and **From the vault…** an image from the vault.

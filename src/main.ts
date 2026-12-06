@@ -1,7 +1,8 @@
 import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef } from 'obsidian';
 import { CREATOR_BUTTON } from './atlas/dom.ts';
 import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
-import { loadRecipe, moveRecipe, saveRecipe, type RecipeLook } from './recipes.ts';
+import { markRingColours } from './atlas/ring-marks.ts';
+import { loadRecipe, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
 import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
@@ -130,7 +131,27 @@ function start(plugin: RingStudioPlugin): () => void {
     if (entry.imagePath) void turnOffPlacedRings(app, entry.imagePath);
     queue(() => saveRecipe(app, studioFolder(), file, entry.look, entry.subject, entry.mask));
   };
+  // the colour each token image was baked in, read from its recipe once: the bands' check runs every frame a map changes
+  const bakedColours = new Map<string, string | null>();
+  const marks = markRingColours(app, (imagePath) => {
+    if (bakedColours.has(imagePath)) return bakedColours.get(imagePath) ?? null;
+    bakedColours.set(imagePath, null);
+    void recipeColour(app, studioFolder(), imagePath).then((colour) => {
+      bakedColours.set(imagePath, colour);
+      if (colour) marks.refresh();
+    }, () => undefined);
+    return null;
+  });
+  const recipesChanged = (path: string): void => {
+    if (!path.startsWith(`${studioFolder()}/Recipes/`)) return;
+    bakedColours.clear();
+    marks.refresh();
+  };
   const refs: EventRef[] = [
+    app.vault.on('modify', (file) => recipesChanged(file.path)),
+    app.vault.on('create', (file) => recipesChanged(file.path)),
+    app.vault.on('delete', (file) => recipesChanged(file.path)),
+    app.vault.on('rename', (file, old) => { recipesChanged(file.path); recipesChanged(old); }),
     app.vault.on('modify', (file) => {
       // the first save of the image after Apply is this bake's, whatever its size: Atlas may re-encode what it was given
       for (const entry of baked) {
@@ -182,6 +203,7 @@ function start(plugin: RingStudioPlugin): () => void {
   }, creatorClosed);
   return () => {
     removeButtons();
+    marks.stop();
     for (const ref of refs) app.vault.offref(ref);
     baked.clear();
   };

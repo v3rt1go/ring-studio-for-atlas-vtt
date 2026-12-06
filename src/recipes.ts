@@ -130,3 +130,9 @@ export async function moveRecipe(app: App, studioFolder: string, from: string, t
   await write(app, `${folder}/${recipeName(to)}.json`, recipe ? recipeText({ ...recipe, image: to } as Recipe) : text);
   await app.fileManager.trashFile(file);
 }
+
+/** The ring colour the token image was baked in, from its recipe; null where it has none that is good. */
+export async function recipeColour(app: App, studioFolder: string, imagePath: string): Promise<string | null> {
+  const file = app.vault.getFileByPath(`${studioFolder}/Recipes/${recipeName(imagePath)}.json`);
+  return file ? (readRecipe(await app.vault.cachedRead(file), imagePath)?.ringColour ?? null) : null;
+}

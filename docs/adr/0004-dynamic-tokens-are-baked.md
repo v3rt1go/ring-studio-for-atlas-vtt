@@ -10,5 +10,5 @@ Decided 2026-12-05 by the owner. A dynamic token is baked: background, ring and 
 ## Consequences
 
 - The baked ring is smaller than the cell (0.8 of it at the default ring share), so it doesn't line up with Atlas rings.
-- No ring effects (pulse, wave) and no Atlas Ring colour menu on a dynamic token: the colour is chosen when baking.
+- No ring effects (pulse, wave) on a dynamic token, and its ring colour is chosen when baking. Atlas' Ring Color menu draws a band around one placed token instead (ADR 0006).
 - Turning the Atlas ring back on draws a second ring around the baked one. Ring Studio doesn't guard against it; the Ring Studio says so.
