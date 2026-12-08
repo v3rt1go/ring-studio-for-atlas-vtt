@@ -1,4 +1,4 @@
-import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef } from 'obsidian';
+import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef, type TextComponent } from 'obsidian';
 import { CREATOR_BUTTON } from './atlas/dom.ts';
 import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
@@ -87,10 +87,14 @@ class RingStudioSettingTab extends PluginSettingTab {
     new Setting(el).setName('Folder')
       .setDesc('The vault folder for rings (Rings/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.')
       .addText((text) => text.setPlaceholder(DEFAULT_FOLDER).setValue(settings.folder ?? '')
-        .onChange((value) => plugin.setFolder(value || DEFAULT_FOLDER)));
+        .onChange(async (value) => {
+          await plugin.setFolder(value || DEFAULT_FOLDER);
+          backgrounds.setPlaceholder(plugin.backgroundFolder);
+        }));
+    let backgrounds!: TextComponent;
     new Setting(el).setName('Backgrounds folder')
       .setDesc('The background images the Studio offers, and where Upload puts a new one. Empty: Backgrounds/ in the folder above.')
-      .addText((text) => text.setPlaceholder(`${plugin.folder}/Backgrounds`).setValue(settings.backgroundFolder ?? '').onChange((value) => {
+      .addText((text) => (backgrounds = text).setPlaceholder(`${plugin.folder}/Backgrounds`).setValue(settings.backgroundFolder ?? '').onChange((value) => {
         const path = normalizePath(value.trim());
         settings.backgroundFolder = value.trim() && path !== '/' ? path : undefined;
         void save();
@@ -246,8 +250,8 @@ async function openStudio(
   settings: Settings, keepRecent: (recent: string[]) => void,
 ): Promise<void> {
   try {
-    // its recipe: still waiting for the creator's save, or saved with the token image
-    const recipe = shown ?? (card.imagePath ? await loadRecipe(app, studioFolder, card.imagePath) : null);
+    // its recipe: still waiting for the creator's save, or saved with the token image unless Replace image gave a new one
+    const recipe = shown ?? (card.imagePath && !card.file ? await loadRecipe(app, studioFolder, card.imagePath) : null);
     const image = recipe ? null : await cardImage(app, card);
     if (!recipe && !image) return void new Notice('Ring Studio: this token has no image yet.');
     const subject = await loadSubject(recipe?.subject ?? image!);
