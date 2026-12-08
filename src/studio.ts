@@ -1,9 +1,9 @@
 import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, Setting, type App, type SliderComponent, type TFile, type ToggleComponent } from 'obsidian';
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
-import { isAnimated } from './animated.ts';
 import { hasTransparency } from './background.ts';
-import { BAKE_SIZE, bakeSteps, bakeWebp, type Look } from './bake-webp.ts';
+import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, type Look } from './bake-webp.ts';
 import { zoomAt } from './bake.ts';
+import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, type Frames } from './frames.ts';
 import { MaskEditor, type CustomMask } from './mask-editor.ts';
 import { lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
 import type { RecipeLook } from './recipes.ts';
@@ -13,19 +13,25 @@ import { recentRings } from './rings.ts';
 // The size a 1 × 1 token is drawn at on a map, about
 const MAP_SIZE = 70;
 const POP_OUT_PRESETS = Object.keys(PRESET_LINES) as ShownPreset[];
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp']);
 
-/** A subject ready to bake: its file, decoded, and whether it's animated (which can't be baked). */
+/** A subject ready to bake: its file and its frames (one for a still). */
 export interface Subject {
   file: Blob;
-  image: ImageBitmap;
-  animated: boolean;
+  frames: Frames;
 }
 
 /** Decodes a subject; null where the browser can't. */
 export async function loadSubject(file: Blob): Promise<Subject | null> {
-  const image = await createImageBitmap(file).catch(() => null);
-  return image && { file, image, animated: await isAnimated(file) };
+  const frames = await loadFrames(file);
+  return frames && { file, frames };
+}
+
+/** Saves a file with the browser's download. */
+function download(file: Blob, name: string): void {
+  const url = URL.createObjectURL(file);
+  createEl('a', { attr: { href: url, download: name } }).click();
+  // the download has read it by then
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 function pixelsOf(image: ImageBitmap): ImageData {
@@ -146,7 +152,7 @@ class VaultImagePicker extends FuzzySuggestModal<TFile> {
   }
 
   getItems(): TFile[] {
-    return this.app.vault.getFiles().filter((file) => IMAGE_EXTENSIONS.has(file.extension.toLowerCase()));
+    return this.app.vault.getFiles().filter((file) => LAYER_EXTENSIONS.has(file.extension.toLowerCase()));
   }
 
   getItemText(file: TFile): string {
@@ -156,6 +162,18 @@ class VaultImagePicker extends FuzzySuggestModal<TFile> {
   onChooseItem(file: TFile): void {
     this.chosen(file);
   }
+}
+
+/** The open Studio, kept until the Esc that closed it has passed. */
+let shown: RingStudio | null = null;
+
+/**
+ * Esc while the Studio is open is the Studio's alone. Obsidian's modal handles it first (`onEscapeKey`); Atlas' creator
+ * below listens on the window too and would close, leaving the Studio nothing to apply to. Registered when the plugin
+ * starts, so it runs after Obsidian's listener and before any creator's, which each creator adds when it opens.
+ */
+export function holdEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && shown) event.stopImmediatePropagation();
 }
 
 /** The Ring Studio: sets up a dynamic token from the card's image, or from its recipe, and bakes it. */
@@ -181,6 +199,7 @@ export class RingStudio extends Modal {
   private layer!: HTMLCanvasElement;
   private small!: HTMLCanvasElement;
   private applyButton!: ButtonComponent;
+  private downloadButton!: ButtonComponent;
   private popOutToggle!: ToggleComponent;
   private zoomSlider!: SliderComponent;
   private note!: HTMLElement;
@@ -191,6 +210,11 @@ export class RingStudio extends Modal {
   /** The background image loading, which Apply waits for; counted, so a load overtaken by a later choice is dropped. */
   private backgroundLoad: Promise<void> = Promise.resolve();
   private backgroundRun = 0;
+  /** An animated background image's frames; null for a still one or none. */
+  private backgroundFrames: Frames | null = null;
+  /** A still background image's one frame, closed with the Studio. */
+  private stillBackground: Frames | null = null;
+  private playing = false;
 
   constructor(
     app: App,
@@ -204,8 +228,10 @@ export class RingStudio extends Modal {
     private readonly keepRecent: (recent: string[]) => void,
     /** Upload ring…: copies the files chosen into the Rings folder; the ring, if one was found, and what was found. */
     private readonly upload: (files: File[]) => Promise<{ ring: RingDesign | null; message: string }>,
-    /** Hands the baked WebP to the creator, with what made it; false when the creator didn't take it. */
-    private readonly apply: (webp: Blob, look: RecipeLook, subject: Blob, mask: Blob | null) => Promise<boolean>,
+    /** Hands the baked token (a WebP, or a WebM when animated) to the creator, with what made it; false when the creator didn't take it. */
+    private readonly apply: (token: Blob, look: RecipeLook, subject: Blob, mask: Blob | null) => Promise<boolean>,
+    /** The card's name, which a download is named after. */
+    private readonly name: string,
   ) {
     super(app);
     this.subject = subject;
@@ -221,7 +247,7 @@ export class RingStudio extends Modal {
       pixels: mask === 'custom' ? startMask ?? lineMask(line, BAKE_SIZE) : legacy ? maskPixels(mask, BAKE_SIZE) : null,
       painted: mask === 'custom' ? Boolean(startMask) : legacy,
     };
-    this.look = { ...look, mask: 'none', framing: { ...start.framing }, subject: subject.image, ring, backgroundImage: backgroundImage === 'ring' ? 'ring' : null };
+    this.look = { ...look, mask: 'none', framing: { ...start.framing }, subject: subject.frames.first, ring, backgroundImage: backgroundImage === 'ring' ? 'ring' : null };
     this.look.mask = this.maskNow();
     this.backgroundPath = backgroundImage ?? null;
     this.backgroundColour = start.background ?? '#2e3440';
@@ -230,6 +256,7 @@ export class RingStudio extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     this.modalEl.addClass(...NATIVE_MODAL_CLASSES, 'ring-studio');
+    shown = this;
     this.setTitle('Ring Studio');
     const previews = contentEl.createDiv({ cls: 'ring-studio__previews' });
     this.large = previews.createEl('canvas', {
@@ -257,58 +284,112 @@ export class RingStudio extends Modal {
 
     const footer = contentEl.createDiv({ cls: 'ring-studio__footer' });
     this.note = footer.createEl('p', { cls: 'ring-studio__note' });
+    this.downloadButton = new ButtonComponent(footer).setButtonText('Download').setTooltip('Save the token image to your computer');
+    this.downloadButton.onClick(() => this.busy(this.downloadButton, 'Download', async (token) => {
+      download(token, `${this.name || 'token'}.${token.type === 'video/webm' ? 'webm' : 'webp'}`);
+    }));
     new ButtonComponent(footer).setButtonText('Cancel').onClick(() => this.close());
     this.applyButton = new ButtonComponent(footer).setButtonText('Apply').setCta();
-    this.applyButton.onClick(async () => {
-      this.applying = true;
-      this.applyButton.setDisabled(true);
-      try {
-        await this.backgroundLoad;
-        const subject = this.subject.file;
-        const { subject: _, ring, backgroundImage, mask: __, ...look } = this.look;
-        const custom = this.popOut ? this.mask.pixels : null;
-        const recipe: RecipeLook = {
-          ...look, ring: ring.id, backgroundImage: backgroundImage && this.backgroundPath,
-          mask: custom ? 'custom' : this.popOut ? this.preset : 'none', maskLine: custom ? { ...this.mask.line } : undefined,
-        };
-        if (await this.apply(await bakeWebp(this.look), recipe, subject, custom && await maskPng(custom))) {
-          this.remember(ring);
-          return this.close();
-        }
-      } catch (error) {
-        new Notice(`Ring Studio: could not bake the token: ${error instanceof Error ? error.message : String(error)}`);
-      }
-      this.applying = false;
-      this.showState();
-    });
+    this.applyButton.onClick(() => this.busy(this.applyButton, 'Apply', async (token, baked) => {
+      const subject = this.subject.file;
+      const { subject: _, ring, backgroundImage, mask, ...look } = baked;
+      const custom = typeof mask === 'string' ? null : mask;
+      const recipe: RecipeLook = {
+        ...look, ring: ring.id, backgroundImage: backgroundImage && this.backgroundPath,
+        mask: custom ? 'custom' : (mask as MaskPreset), maskLine: custom ? { ...this.mask.line } : undefined,
+      };
+      if (!(await this.apply(token, recipe, subject, custom && await maskPng(custom)))) return false;
+      this.remember(ring);
+      this.close();
+      return true;
+    }));
     this.showState();
     this.draw();
+    void this.play();
+  }
+
+  private get animated(): boolean {
+    return this.subject.frames.duration > 0 || Boolean(this.backgroundFrames);
+  }
+
+  /** The token as it would be baked: a WebP, or a WebM recorded in real time when a layer is animated (ADR 0007). */
+  private async bake(progress: (share: number) => void): Promise<{ token: Blob; look: Look }> {
+    await this.backgroundLoad;
+    // as it is now: the controls stay live while a recording bakes, and framing and mask are changed in place
+    const { mask, framing } = this.look;
+    const look = { ...this.look, framing: { ...framing }, mask: typeof mask === 'string' ? mask : mask.slice() };
+    return { token: await (this.animated ? bakeWebm(look, this.subject.frames, this.backgroundFrames, progress) : bakeWebp(look)), look };
+  }
+
+  /**
+   * Bakes the token and hands it to `use` with the look it was baked from, with the button showing the recording's progress, the previews still and
+   * the other buttons off meanwhile; true from `use` means the Studio closed.
+   */
+  private async busy(button: ButtonComponent, text: string, use: (token: Blob, look: Look) => Promise<boolean | void>): Promise<void> {
+    this.applying = true;
+    this.showState();
+    try {
+      const { token, look } = await this.bake((share) => button.setButtonText(`Recording… ${Math.round(share * 100)}%`));
+      // cancelled while it recorded
+      if (!this.large.isConnected) return;
+      if (await use(token, look)) return;
+    } catch (error) {
+      new Notice(`Ring Studio: could not bake the token: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    button.setButtonText(text);
+    this.applying = false;
+    this.showState();
+    void this.play();
+  }
+
+  /** Plays the animated layers in the previews, about `FPS` frames a second, while the Studio is open and not baking. */
+  private async play(): Promise<void> {
+    if (this.playing) return;
+    this.playing = true;
+    const start = performance.now();
+    while (this.large?.isConnected && this.animated && !this.applying) {
+      const t = performance.now() - start;
+      const { frames } = this.subject;
+      const background = this.backgroundFrames;
+      try {
+        const [subject, backgroundImage] = await Promise.all([frames.at(t), background?.at(t)]);
+        // a layer chosen again while its frame was read: the new one shows from the next turn
+        if (frames === this.subject.frames) this.look.subject = subject;
+        if (background && background === this.backgroundFrames && backgroundImage) this.look.backgroundImage = backgroundImage;
+        this.draw();
+      } catch {
+        // a layer closed while its frame was read: the next turn reads the one in its place
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 1000 / FPS));
+    }
+    this.playing = false;
   }
 
   /** The subject's image: "Choose another image…" from the computer or the vault. */
   private addSubjectSource(el: HTMLElement): void {
-    const input = el.createEl('input', { attr: { type: 'file', accept: 'image/*', hidden: '' } });
+    const input = el.createEl('input', { attr: { type: 'file', accept: 'image/*,video/webm,video/mp4,.webm,.mp4', hidden: '' } });
     input.addEventListener('change', () => {
       const file = input.files?.[0];
       input.value = '';
       if (file) void this.setSubject(file);
     });
-    new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A PNG is fine: the token is saved as an optimised WebP.')
+    new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.')
       .addButton((button) => button.setButtonText('Choose another image…').onClick(() => input.click()))
       .addButton((button) => button.setButtonText('From the vault…').onClick(() => new VaultImagePicker(this.app, (file) => {
-        void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: `image/${file.extension === 'jpg' ? 'jpeg' : file.extension}` })));
+        void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: mimeOf(file.extension) })));
       }).open()));
   }
 
   private async setSubject(file: Blob): Promise<void> {
     const subject = await loadSubject(file);
     if (!subject) return void new Notice("Ring Studio: can't read this image.");
-    this.subject.image.close();
+    this.subject.frames.close();
     this.subject = subject;
-    this.look.subject = subject.image;
+    this.look.subject = subject.frames.first;
     this.cutOut = null;
     this.showState();
     this.draw();
+    void this.play();
   }
 
   /** The shipped rings, then the recent ones and the one chosen; From the vault… and Upload ring…. */
@@ -414,20 +495,22 @@ export class RingStudio extends Modal {
 
   /** Draws the background image chosen, or none; a vault image that can't be read leaves none. */
   private async loadBackgroundImage(on: boolean, run: number): Promise<void> {
-    const old = this.look.backgroundImage;
-    let image: ImageBitmap | 'ring' | null = null;
-    if (on && this.backgroundPath === 'ring') image = 'ring';
-    else if (on && this.backgroundPath) {
+    let frames: Frames | null = null;
+    if (on && this.backgroundPath && this.backgroundPath !== 'ring') {
       const path = this.backgroundPath;
       const file = this.app.vault.getFileByPath(path);
-      image = file && await createImageBitmap(new Blob([await this.app.vault.readBinary(file)])).catch(() => null);
+      frames = file && await loadFrames(new Blob([await this.app.vault.readBinary(file)], { type: mimeOf(file.extension) }));
       // another background was chosen while this one loaded
-      if (run !== this.backgroundRun) return void (image instanceof ImageBitmap && image.close());
-      if (!image) new Notice(`Ring Studio: can't read the background image ${path}.`);
+      if (run !== this.backgroundRun) return void frames?.close();
+      if (!frames) new Notice(`Ring Studio: can't read the background image ${path}.`);
     }
-    if (old instanceof ImageBitmap) old.close();
-    this.look.backgroundImage = image;
+    this.closeBackground();
+    this.look.backgroundImage = on && this.backgroundPath === 'ring' ? 'ring' : frames?.first ?? null;
+    if (frames?.duration) this.backgroundFrames = frames;
+    else this.stillBackground = frames;
+    this.showState();
     this.draw();
+    void this.play();
   }
 
   private addSubjectControls(el: HTMLElement): void {
@@ -477,17 +560,21 @@ export class RingStudio extends Modal {
     return this.popOut ? this.mask.pixels ?? this.preset : 'none';
   }
 
-  /** What the subject allows: an animated one can't be baked, one that isn't cut out gets the warning. */
+  /** The buttons while baking; the note on an animated token; the warning on a subject that isn't cut out. */
   private showState(): void {
     if (!this.note) return;
-    const { animated } = this.subject;
-    this.applyButton.setDisabled(animated || this.applying);
-    this.popOutToggle.setDisabled(animated);
-    this.note.setText(animated
-      ? "Animated art can't be baked yet."
-      : "Apply turns this token's Atlas ring off, here and on the maps it's placed on. Turning it back on draws a second ring.");
-    if (this.popOut && !animated) this.cutOut ??= hasTransparency(pixelsOf(this.subject.image));
-    this.warning.toggle(this.popOut && !animated && this.cutOut === false);
+    this.applyButton.setDisabled(this.applying);
+    this.downloadButton.setDisabled(this.applying);
+    this.note.setText(`${this.animated ? 'Animated: the token is recorded as a looping WebM video (up to 10 s), in as long as the loop runs. Keep Obsidian in front until it is done. ' : ''}`
+      + "Apply turns this token's Atlas ring off, here and on the maps it's placed on. Turning it back on draws a second ring.");
+    if (this.popOut) this.cutOut ??= hasTransparency(pixelsOf(this.subject.frames.first));
+    this.warning.toggle(this.popOut && this.cutOut === false);
+  }
+
+  private closeBackground(): void {
+    this.backgroundFrames?.close();
+    this.stillBackground?.close();
+    this.backgroundFrames = this.stillBackground = null;
   }
 
   /** Bakes the mask as it is and shows it in the preset row: a preset, or the Custom thumbnail. */
@@ -566,12 +653,22 @@ export class RingStudio extends Modal {
     });
   }
 
+  /**
+   * Esc drops a polygon being drawn in the mask editor, else closes the Studio as usual. Obsidian's Modal calls this on
+   * Esc, before any listener of ours could see the key; it isn't in Obsidian's typings, so an Obsidian without it just closes.
+   */
+  onEscapeKey(event: KeyboardEvent): void {
+    if (this.editor?.dropPolygon()) return void event.preventDefault();
+    (Modal.prototype as unknown as { onEscapeKey?: (event: KeyboardEvent) => void }).onEscapeKey?.call(this, event);
+  }
+
   onClose(): void {
+    // after the key that closed it: Esc is still on its way to the creator's listener
+    window.setTimeout(() => { if (shown === this) shown = null; });
     this.editor?.destroy();
     this.contentEl.empty();
-    if (this.look.subject !== this.subject.image) this.look.subject.close();
-    this.subject.image.close();
-    if (this.look.backgroundImage instanceof ImageBitmap) this.look.backgroundImage.close();
+    this.subject.frames.close();
+    this.closeBackground();
   }
 }
 

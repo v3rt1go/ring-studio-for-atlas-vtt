@@ -1,6 +1,6 @@
 # Ring Studio: design and as-built record
 
-Status, 2026-12-05: built, first in the Tabletop QoL plugin (its dynamic-rings module), then moved into this standalone plugin: the Ring Studio in Create token and Edit token, recipes, vault rings, background images; the ring picker; the mask editor and five presets. Decisions at the end, ADRs 0004 and 0005. Next: the upstream per-token overlay (later).
+Status, 2026-12-08: 0.3.0 built; 0.4.0 planned ("Next: 0.4.0" below). 2026-12-05: built, first in the Tabletop QoL plugin (its dynamic-rings module), then moved into this standalone plugin: the Ring Studio in Create token and Edit token, recipes, vault rings, background images; the ring picker; the mask editor and five presets. Decisions at the end, ADRs 0004 and 0005. Next: the upstream per-token overlay (later).
 
 The idea comes from Foundry VTT's dynamic token rings: the token's art pops out over its ring, for example a head and shoulders rising above the top of the frame. The user sets it up in Atlas' Create token and Edit token dialogs (the token creator, `.atlas-token-creator`), from the **Token ring** button.
 
@@ -158,6 +158,17 @@ Settings: the Ring Studio folder (`folder`). Also saved: `recentRings`, shown no
 
 Tests: `bake` and `masks` on a small canvas (a pixel above the ring in a top mask is the subject's, below it the ring's), the line mask from position, angle and softness, brush strokes (paint, erase, soft edge), the recipe round trip with a custom mask and an older top-left recipe, ring `.json` read on a Foundry fixture (ring and background frames) and the edge detection on a drawn ring, a background image under the ring, the recipe round trip, the recent list (dedupe, newest first, three, gone rings dropped), upload classification (set, ring, sprite sheet without `.json`) and the free name on a clash. Checked in Obsidian with stock Atlas 0.22.1 (`CLAUDE.md`, "Checking a change in Obsidian"): edit a placed token, bake it, see it on the map with no second ring, in the player window and after a reload.
 
+## Next: 0.4.0 (planned 2026-12-08)
+
+Issues in `v3rt1go/tabletop-suite`, milestone "Ring Studio 0.4.0".
+
+1. **Mask editor: subject easier to see.** The subject is drawn at 0.8 opacity (was 0.35) and the inside of the ring greyed at 0.25 (was 0.6), so the art under the purple can be followed.
+2. **Mask editor: Polygon tool**, beside Line and Brush. Click to add corners; click the first corner, double-click or press Enter to fill; Backspace removes the last corner, Esc drops the polygon (the Studio's `onEscapeKey`, which Obsidian's Modal calls on Esc before any listener of ours sees the key). It fills with the Paint / Erase mode the brush uses (shared by both tools), its edge antialiased (4 × 4 samples a pixel), raising pixels only (lowering, erasing) as a brush stroke does (`fillPolygon`, `masks.ts`). One undo step per polygon.
+   Esc in the Studio is the Studio's alone (`holdEscape`, registered at plugin start): Atlas' creator listens for Esc on the window whenever an Atlas map is the active leaf, so before 0.4.0 an Esc that closed the Studio closed the creator too (Atlas keeps its cards as a draft for the session).
+3. **Download**, beside Apply: saves the token as it would be baked, `<card name>.webp` (an animated token: `.webm`), with the browser's download. It needs no card and changes nothing in Atlas.
+4. **Animated subject** (ADR 0007): a GIF, animated WebP, APNG, WebM or MP4 subject is no longer refused. The previews play; pop-out and the mask work as on a still; Apply records a looping WebM and hands it to the creator as `<card name>.webm`. The recipe keeps the subject in its own format.
+5. **Animated background** (ADR 0007): the background image may be animated too (smoke, magic, water behind a still subject), from the same vault picker. With both animated, the loop is the longer one.
+
 ## Steps
 
 1. **Bake** with the plain band, presets and a background colour, from a test command, with no UI in Atlas: proves the look and the 0.8 ring share on a real map. SETT test rings into the test vault.
@@ -181,3 +192,4 @@ Tests: `bake` and `masks` on a small canvas (a pixel above the ring in a top mas
 | Ring `.json` | Foundry ring set layout, written by us; generated from transparency when missing |
 | Atlas ring back on | Not guarded; the Studio says so |
 | Ring effects | None: a baked image is still |
+| Animated subject or background | Recorded as a looping WebM (ADR 0007, 2026-12-08); replaces "Pop-out and Apply disabled" |

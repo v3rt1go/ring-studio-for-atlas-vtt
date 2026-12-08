@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lineMask, maskPixels, paintStroke, PRESET_LINES } from './masks.ts';
+import { fillPolygon, lineMask, maskPixels, paintStroke, PRESET_LINES } from './masks.ts';
 
 // Each preset on a 4 × 4 canvas, row by row: 1 where the subject pops out over the ring.
 const rows = (mask: Uint8Array) => Array.from({ length: 4 }, (_, y) => Array.from(mask.subarray(y * 4, y * 4 + 4), (v) => (v === 255 ? 1 : v)).join(''));
@@ -54,4 +54,24 @@ test('a soft brush feathers its edge, and a stroke over the same place does not 
   mask.fill(255);
   paintStroke(mask, 20, { x: 10.5, y: 10.5 }, { x: 10.5, y: 10.5 }, { ...soft, erase: true });
   assert.deepEqual([at(mask, 10, 10), at(mask, 12, 10), at(mask, 15, 10)], [0, 127, 255]);
+});
+
+test('a polygon fills inside, antialiases its edge, raises only when painting and lowers when erasing', () => {
+  // a square over the middle 2 × 2 pixels of a 4 × 4 canvas, its right edge halfway through a column
+  const mask = new Uint8Array(16);
+  mask[0] = 200;
+  fillPolygon(mask, 4, [{ x: 1, y: 1 }, { x: 3.5, y: 1 }, { x: 3.5, y: 3 }, { x: 1, y: 3 }], false);
+  // the right column half covered: 128; the painted pixel outside kept
+  assert.deepEqual(rows(mask), ['200000', '011128', '011128', '0000']);
+  // painting never lowers: a full mask stays full
+  const full = new Uint8Array(16).fill(255);
+  fillPolygon(full, 4, [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], false);
+  assert.ok(full.every((v) => v === 255));
+  // erasing the same square from a full mask
+  fillPolygon(full, 4, [{ x: 1, y: 1 }, { x: 3, y: 1 }, { x: 3, y: 3 }, { x: 1, y: 3 }], true);
+  assert.deepEqual(rows(full), ['1111', '1001', '1001', '1111']);
+  // fewer than three corners: nothing
+  const empty = new Uint8Array(16);
+  fillPolygon(empty, 4, [{ x: 0, y: 0 }, { x: 4, y: 4 }], false);
+  assert.ok(empty.every((v) => v === 0));
 });
