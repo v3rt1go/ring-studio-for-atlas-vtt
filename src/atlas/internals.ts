@@ -11,7 +11,7 @@ export interface CreatorCard {
   name: string;
   /** The picture the card shows, any URL `fetch` reads (the stored image, or a `blob:` after a new one). */
   imageUrl: string | null;
-  /** The stored token image, while the card still shows it (Edit token). */
+  /** Edit token: the stored token image, Atlas' `editToken.imagePath`. */
   imagePath: string | null;
   /** Create token: the card isn't a stored token yet. */
   creating: boolean;
@@ -42,14 +42,32 @@ async function until<T>(found: () => T | null | undefined | false): Promise<T | 
 const imageUrlOf = (card: Element): string | null =>
   /^url\("(.+)"\)$/.exec((card.querySelector(CREATOR.cardImage) as HTMLElement | null)?.style.backgroundImage ?? '')?.[1] ?? null;
 
+/** The fiber of a DOM element React drew, or nothing. */
+function fiberOf(el: Element): ReactFiber | undefined {
+  const key = Object.keys(el).find((name) => name.startsWith('__reactFiber$'));
+  return key ? (el as unknown as Record<string, ReactFiber | undefined>)[key] : undefined;
+}
+
+/**
+ * Edit token's stored image, the `imagePath` of the `editToken` Atlas' `TokenCreator` is given. Not found from the
+ * card's picture: for a video token that is a `blob:` Atlas has already let go of (Atlas 0.22.1), so the card is empty.
+ */
+function editedImagePath(card: HTMLElement): string | null {
+  let fiber: ReactFiber | null | undefined = fiberOf(card);
+  for (let up = 0; fiber && up < 80; up++, fiber = fiber.return) {
+    const edit = (fiber.memoizedProps as { editToken?: { imagePath?: unknown } } | null | undefined)?.editToken;
+    if (edit) return typeof edit.imagePath === 'string' ? edit.imagePath : null;
+  }
+  return null;
+}
+
 /**
  * The card's token size. Its size menu shows a translated label, so this reads the value Atlas' `TokenSizeSelect`
  * gives its `ObsidianMenuDropdown` (`size:1.5`), from the React fiber above the menu's button.
  */
 function sizeOf(card: HTMLElement): number {
   for (const button of Array.from(card.querySelectorAll(CREATOR.cardMenu))) {
-    const key = Object.keys(button).find((name) => name.startsWith('__reactFiber$'));
-    let fiber: ReactFiber | null | undefined = key ? (button as unknown as Record<string, ReactFiber | undefined>)[key] : undefined;
+    let fiber: ReactFiber | null | undefined = fiberOf(button);
     for (let up = 0; fiber && up < 20; up++, fiber = fiber.return) {
       const size = /^size:([\d.]+)$/.exec(String(fiber.memoizedProps?.value ?? ''));
       if (size) return Number(size[1]);
@@ -59,20 +77,18 @@ function sizeOf(card: HTMLElement): number {
 }
 
 interface ReactFiber {
-  memoizedProps?: { value?: unknown } | null;
+  memoizedProps?: { value?: unknown; editToken?: unknown } | null;
   return?: ReactFiber | null;
 }
 
-function readCard(app: App, card: HTMLElement): CreatorCard {
+function readCard(card: HTMLElement): CreatorCard {
   const imageUrl = imageUrlOf(card);
   const name = nameOf(card)?.value ?? '';
-  const served = imageUrl?.split('?')[0];
   const creating = Boolean(card.closest(CREATOR.root)?.querySelector(CREATOR.source));
   return {
     name,
     imageUrl,
-    // Edit token shows the stored image as Obsidian serves it, `?mtime` after
-    imagePath: creating ? null : app.vault.getFiles().find((file) => app.vault.getResourcePath(file).split('?')[0] === served)?.path ?? null,
+    imagePath: creating ? null : editedImagePath(card),
     creating,
     size: sizeOf(card),
     element: card,
@@ -169,7 +185,7 @@ async function replaceInCreate(creator: Element, target: Element, card: HTMLElem
  * token. Watches the document, since Atlas opens the creator from its Asset manager; `closed` runs each time the creator
  * goes (Create, Update or Cancel alike). Returns what removes the elements.
  */
-export function addToCreatorCards(app: App, make: (card: () => CreatorCard) => HTMLElement, closed: () => void): () => void {
+export function addToCreatorCards(make: (card: () => CreatorCard) => HTMLElement, closed: () => void): () => void {
   const placed = new Map<HTMLElement, HTMLElement>();
   let open = false;
   const scan = (): void => {
@@ -183,7 +199,7 @@ export function addToCreatorCards(app: App, make: (card: () => CreatorCard) => H
         const ring = card.querySelector(CREATOR.cardRing);
         if (!ring) continue;
         let element = placed.get(card);
-        if (!element) placed.set(card, (element = make(() => readCard(app, card))));
+        if (!element) placed.set(card, (element = make(() => readCard(card))));
         if (ring.nextElementSibling !== element) ring.after(element);
       }
     }
