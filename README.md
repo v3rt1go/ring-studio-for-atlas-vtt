@@ -10,7 +10,7 @@ Ring Studio is a community plugin. It is not made, endorsed or supported by Atla
 
 - Adds a **Ring Studio** button to every token in Atlas' **Create token** and **Edit token** windows.
 - Draws a background, your token art inside a ring, the ring, and the parts of the art you allow on top of the ring.
-- Saves the result as the token's image (a 400 × 400 WebP) and switches Atlas' own ring off for that token, on open and closed maps alike.
+- Saves the result as the token's image (a 400 × 400 WebP, or a looping WebM when the art is animated) and switches Atlas' own ring off for that token, on open and closed maps alike.
 - Because the ring is part of the image, every player sees it, including players on Atlas Online who don't have the plugin.
 - Remembers how each token was made, so you can open the Studio again and change one thing.
 
@@ -48,7 +48,7 @@ Open *Settings*, then **Ring Studio for Atlas VTT** under *Community plugins* in
 ![Ring Studio's settings](docs/img/settings.png)
 
 
-- **Folder**: the vault folder for `Rings/` and `Recipes/`, `Ring Studio` by default. Changing it moves nothing: move the old folder yourself.
+- **Folder**: the vault folder for `Rings/`, `Backgrounds/` and `Recipes/`, `Ring Studio` by default. Changing it moves nothing: move the old folder yourself.
 - **Sample rings → Download**: adds the three ready-made rings to the Rings folder. Rings already there are kept.
 - **New tokens**: where the Studio starts on a token it hasn't baked before.
   - **Ring**: the Atlas ring, the plain band, or any ring in the Rings folder.
@@ -62,7 +62,7 @@ A token that has a recipe always opens as it was baked.
 
 1. In Atlas, open **Create token** or **Edit token**. Each token card has a **Ring Studio** button next to its *Token ring* switch.
 2. Click it. The Studio opens with the card's image as the **subject**.
-3. Set up the token (each step is described below), then click **Apply**. The new image appears on the card.
+3. Set up the token (each step is described below), then click **Apply**. The new image appears on the card. **Download** saves the same image to your computer instead, without changing the card.
 4. Click Atlas' own **Create** or **Update** to save the token, as usual.
 
 Placed tokens that use the image get the new picture, and Ring Studio switches their Atlas ring off. If you switch the Atlas ring back on later, Atlas draws its ring around the baked one, so you get two rings.
@@ -73,13 +73,15 @@ Placed tokens that use the image get the new picture, and Ring Studio switches t
 
 ### Subject
 
-The subject starts as the card's image. **Choose another image…** picks a file from your computer, and **From the vault…** an image from the vault.
+The subject starts as the card's image. **Upload** picks a file from your computer, and **Vault** an image or video from the vault, with a preview of each.
 
 **For best results, choose art with a transparent background.** Ring Studio doesn't remove backgrounds: cut the art out in another tool first, then choose the result. A PNG is fine: the token is saved as an optimised 400 × 400 WebP.
 
 Atlas crops edited token images to a circle when it saves them, so the art outside the circle is lost. For a pop-out you need the original art. The Studio tells you when the image has no transparent background.
 
-Animated images (GIF, animated WebP, APNG) can't be baked.
+**Animated art.** A GIF, animated WebP, APNG, WebM or MP4 subject plays in the previews and is baked as a looping WebM video (up to 10 s, 20 frames a second, transparency kept). Ring, background, mask and pop-out work as on a still image. The video is recorded in real time, so baking takes as long as the loop, and a progress bar shows how far it is: keep Obsidian in front until it is done.
+
+On the map Atlas plays the video. Everywhere else (the asset manager, portraits) Atlas shows its first frame, as it does for every video token. In Edit token, Atlas shows a video token's card empty; the Ring Studio still opens on it.
 
 ### Ring
 
@@ -87,24 +89,24 @@ Animated images (GIF, animated WebP, APNG) can't be baked.
 
 The row shows the **Atlas ring**, a **plain band**, and the last three rings you used from your vault.
 
-- **From the vault…** lists every ring in the `Ring Studio/Rings` folder, with a preview of each.
-- **Upload ring…** copies a ring into that folder. See [Adding rings](#adding-rings).
+- **Upload** copies a ring into the `Ring Studio/Rings` folder. See [Adding rings](#adding-rings).
+- **Vault** lists every ring in that folder, with a preview of each.
 - A small badge on a ring means it brings its own background.
 
 **Ring colour** tints the whole ring. It starts from the Atlas ring colour of a token already placed with this image, or white.
 
-**Ring share** (0.6 to 1.0) sets how much of the token's cell the ring fills. The default is 0.8.
+**Ring share** (0.6 to 1.0) sets how much of the token's cell the ring fills. The default is 0.8. Drag the slider, or type the value in the box beside it (`.8` is read as 0.8).
 
 ### Background
 
 - **None**: see-through around and inside the ring.
 - **Colour**: a flat colour behind the subject.
-- **Image**: any image from the vault, filling the ring's circle.
+- **Image**: an image filling the ring's circle. **Vault** lists the images in `Ring Studio/Backgrounds`, with a preview of each; **Upload** copies one from your computer into that folder. An animated background (GIF, animated WebP, WebM, MP4) makes an animated token, as an animated subject does.
 - **Ring set's**: the background that came with a Foundry ring set, if it has one.
 
 ### Framing
 
-Drag the large preview to move the subject. Scroll or pinch to zoom around the pointer, or use the zoom slider for small steps. The small previews show the subject alone, the subject with the mask, and the token at map size.
+Drag the large preview to move the subject. Scroll or pinch to zoom around the pointer, or use the zoom slider for small steps, or type the zoom in the box beside it. The small previews show the subject alone, the subject with the mask, and the token at map size.
 
 Frame the subject before you set the mask: the mask stays where the ring is, not where the art is.
 
@@ -126,6 +128,7 @@ Only the subject's non-transparent parts are drawn over the ring. Art with a sol
 
 - **Line**: drag to move the line that separates "over the ring" from "inside the ring", turn it, and soften its edge.
 - **Brush**: paint where the subject may show over the ring, or erase it. Set the brush size and softness.
+- **Polygon**: click to add corners; click the first corner, double-click or press `Enter` to fill the shape (painting or erasing, as the brush is set). `Backspace` removes the last corner, `Esc` drops the shape.
 - Keys: `[` and `]` change the brush size, `X` switches between paint and erase, `Cmd+Z` / `Ctrl+Z` undoes.
 
 Changing the line starts the mask again from that line. Undo brings back your painting.
@@ -134,15 +137,15 @@ Changing the line starts the mask again from that line. Undo brings back your pa
 
 Ring Studio saves a **recipe** for every token it bakes: subject, ring, colour, background, mask, framing and ring share. Open the Studio on the same token again and it starts where you left off. Recipes follow their token image when you rename it.
 
-If you drop new art on a token outside the Studio, its recipe still has the old subject. Choose the new image in the Studio to replace it.
+If you give a token new art with Atlas' *Replace image* in Edit token, the Studio starts from the new image, not from the recipe.
 
 ## Adding rings
 
-Ring Studio reads rings from `Ring Studio/Rings/` in your vault. Each ring is an image (PNG or WebP) with a `.json` file of the same name next to it (`gold.webp` and `gold.json`). **Upload ring…** puts both there for you and converts a PNG to a lossless WebP of the same size. It never overwrites a ring that is already there: an upload with the same name becomes `gold 1`, `gold 2` and so on.
+Ring Studio reads rings from `Ring Studio/Rings/` in your vault. Each ring is an image (PNG or WebP) with a `.json` file of the same name next to it (`gold.webp` and `gold.json`). The Ring row's **Upload** puts both there for you and converts a PNG to a lossless WebP of the same size. It never overwrites a ring that is already there: an upload with the same name becomes `gold 1`, `gold 2` and so on.
 
 ### Ready-made rings
 
-The [`rings/`](rings/) folder of this repository has three rings to start with: **Aged brass**, **Brushed silver** and **Forged steel**. To add them, click **Download** next to *Sample rings* in the plugin's settings. To add them by hand, download each ring's `.webp` and `.json` and put both in `Ring Studio/Rings/` in your vault (make the folder if it isn't there yet). You can also download only a `.webp` and add it with **Upload ring…**, which writes the `.json` for you. The rings come under the same licence as Ring Studio.
+The [`rings/`](rings/) folder of this repository has three rings to start with: **Aged brass**, **Brushed silver** and **Forged steel**. To add them, click **Download** next to *Sample rings* in the plugin's settings. To add them by hand, download each ring's `.webp` and `.json` and put both in `Ring Studio/Rings/` in your vault (make the folder if it isn't there yet). You can also download only a `.webp` and add it with the Ring row's **Upload**, which writes the `.json` for you. The rings come under the same licence as Ring Studio.
 
 ### A plain ring
 
@@ -210,15 +213,15 @@ This repository has a small example set in [`docs/example-ring-set/`](docs/examp
 }
 ```
 
-5. In the Studio, click **Upload ring…** and choose the sheet and the `.json` together.
+5. In the Studio, click the Ring row's **Upload** and choose the sheet and the `.json` together.
 
 Ring sets made for Foundry VTT are built the same way, so many work as they are. Check a ring set's licence before you use it: some only allow use in Foundry.
 
 ## Limits
 
 - The baked image is 400 × 400 px, because Atlas resizes still token images to 400 px. Large and bigger tokens are stretched from it.
+- An animated token loops for at most 10 seconds, and is recorded in real time while Obsidian is in front.
 - Pop-out stays inside the token's cell.
-- Animated art can't be baked.
 - The mask is fixed to the ring, so frame the subject first.
 - Ring Studio is only tested on Obsidian desktop. It isn't tested with Obsidian Sync.
 
@@ -227,6 +230,7 @@ Ring sets made for Foundry VTT are built the same way, so many work as they are.
 In your vault, under the Ring Studio folder (`Ring Studio` unless you change it in the plugin's settings; changing it moves nothing, so move the old folder yourself):
 
 - `Rings/`: rings you upload and the `.json` files Ring Studio writes for them.
+- `Backgrounds/`: background images you upload.
 - `Recipes/`: a recipe (`.json`) for each baked token, the copy of its original art (`.subject.<ext>`), and a custom mask (`.mask.png`) if you painted one.
 
 Ring Studio also saves the token image you bake (through Atlas' own Create or Update) and switches off the Atlas ring of placed tokens in your `.atlasmap` files.
