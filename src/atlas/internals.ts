@@ -13,6 +13,8 @@ export interface CreatorCard {
   imageUrl: string | null;
   /** Edit token: the stored token image, Atlas' `editToken.imagePath`. */
   imagePath: string | null;
+  /** The file the card was made from (Atlas' `preview.file`): an upload, or the image given in its place; null for a stored token unchanged. */
+  file: File | null;
   /** Create token: the card isn't a stored token yet. */
   creating: boolean;
   /** The token's size as the card's size menu has it, in cells across (Atlas' `TOKEN_SIZE_OPTIONS`); 1 where unread. */
@@ -62,6 +64,19 @@ function editedImagePath(card: HTMLElement): string | null {
 }
 
 /**
+ * The file a card was made from, from the `preview` its `TokenPreviewCard` is given. Not the card's picture: for an
+ * animated upload that is Atlas' still preview of it.
+ */
+function cardFile(card: HTMLElement): File | null {
+  let fiber: ReactFiber | null | undefined = fiberOf(card);
+  for (let up = 0; fiber && up < 20; up++, fiber = fiber.return) {
+    const preview = fiber.memoizedProps?.preview as { file?: unknown } | undefined;
+    if (preview) return preview.file instanceof File ? preview.file : null;
+  }
+  return null;
+}
+
+/**
  * The card's token size. Its size menu shows a translated label, so this reads the value Atlas' `TokenSizeSelect`
  * gives its `ObsidianMenuDropdown` (`size:1.5`), from the React fiber above the menu's button.
  */
@@ -77,7 +92,7 @@ function sizeOf(card: HTMLElement): number {
 }
 
 interface ReactFiber {
-  memoizedProps?: { value?: unknown; editToken?: unknown } | null;
+  memoizedProps?: { value?: unknown; editToken?: unknown; preview?: unknown } | null;
   return?: ReactFiber | null;
 }
 
@@ -89,6 +104,7 @@ function readCard(card: HTMLElement): CreatorCard {
     name,
     imageUrl,
     imagePath: creating ? null : editedImagePath(card),
+    file: cardFile(card),
     creating,
     size: sizeOf(card),
     element: card,

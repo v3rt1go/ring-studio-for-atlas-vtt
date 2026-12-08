@@ -4,7 +4,7 @@ import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCa
 import { markRingColours } from './atlas/ring-marks.ts';
 import { loadRecipe, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
-import { mimeOf } from './frames.ts';
+import { LAYER_EXTENSIONS, mimeOf } from './frames.ts';
 import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
 import { greyPixels, holdEscape, loadSubject, RingStudio } from './studio.ts';
@@ -213,10 +213,15 @@ function start(plugin: RingStudioPlugin): () => void {
 }
 
 /**
- * The card's picture: in Edit token the stored file, since Atlas shows a video token through a `blob:` it has already
- * let go of; in Create token what the card shows. Null for neither.
+ * The card's picture: the file it was made from (the card shows a still preview of an animated one), else in Edit token
+ * the stored file (Atlas shows a video token through a `blob:` it has already let go of), else what the card shows.
  */
 async function cardImage(app: App, card: CreatorCard): Promise<Blob | null> {
+  // Atlas types a vault video it reads as `image/webm`
+  if (card.file) {
+    const extension = card.file.name.split('.').pop()?.toLowerCase() ?? '';
+    return new Blob([card.file], { type: LAYER_EXTENSIONS.has(extension) ? mimeOf(extension) : card.file.type });
+  }
   const file = card.imagePath ? app.vault.getFileByPath(card.imagePath) : null;
   if (file) return new Blob([await app.vault.readBinary(file)], { type: mimeOf(file.extension) });
   return card.imageUrl ? (await fetch(card.imageUrl)).blob() : null;
