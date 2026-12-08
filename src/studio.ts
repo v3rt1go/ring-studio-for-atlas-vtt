@@ -203,6 +203,8 @@ export class RingStudio extends Modal {
   private popOutToggle!: ToggleComponent;
   private zoomSlider!: SliderComponent;
   private note!: HTMLElement;
+  /** Shown in the note's place while an animated token bakes. */
+  private progress!: { el: HTMLElement; label: HTMLElement; bar: HTMLProgressElement };
   private warning!: HTMLElement;
   private drawing = false;
   private redraw = false;
@@ -284,13 +286,16 @@ export class RingStudio extends Modal {
 
     const footer = contentEl.createDiv({ cls: 'ring-studio__footer' });
     this.note = footer.createEl('p', { cls: 'ring-studio__note' });
+    const progress = footer.createDiv({ cls: 'ring-studio__progress' });
+    this.progress = { el: progress, label: progress.createDiv({ attr: { 'aria-live': 'polite' } }), bar: progress.createEl('progress', { attr: { max: 1, value: 0 } }) };
+    progress.hide();
     this.downloadButton = new ButtonComponent(footer).setButtonText('Download').setTooltip('Save the token image to your computer');
-    this.downloadButton.onClick(() => this.busy(this.downloadButton, 'Download', async (token) => {
+    this.downloadButton.onClick(() => this.busy(async (token) => {
       download(token, `${this.name || 'token'}.${token.type === 'video/webm' ? 'webm' : 'webp'}`);
     }));
     new ButtonComponent(footer).setButtonText('Cancel').onClick(() => this.close());
     this.applyButton = new ButtonComponent(footer).setButtonText('Apply').setCta();
-    this.applyButton.onClick(() => this.busy(this.applyButton, 'Apply', async (token, baked) => {
+    this.applyButton.onClick(() => this.busy(async (token, baked) => {
       const subject = this.subject.file;
       const { subject: _, ring, backgroundImage, mask, ...look } = baked;
       const custom = typeof mask === 'string' ? null : mask;
@@ -322,24 +327,35 @@ export class RingStudio extends Modal {
   }
 
   /**
-   * Bakes the token and hands it to `use` with the look it was baked from, with the button showing the recording's progress, the previews still and
-   * the other buttons off meanwhile; true from `use` means the Studio closed.
+   * Bakes the token and hands it to `use` with the look it was baked from; meanwhile the previews hold still, the
+   * buttons are off and an animated token's progress shows in the note's place. True from `use` means the Studio closed.
    */
-  private async busy(button: ButtonComponent, text: string, use: (token: Blob, look: Look) => Promise<boolean | void>): Promise<void> {
+  private async busy(use: (token: Blob, look: Look) => Promise<boolean | void>): Promise<void> {
     this.applying = true;
     this.showState();
+    this.showProgress(this.animated ? 0 : null);
     try {
-      const { token, look } = await this.bake((share) => button.setButtonText(`Recording… ${Math.round(share * 100)}%`));
+      const { token, look } = await this.bake((share) => this.showProgress(share));
       // cancelled while it recorded
       if (!this.large.isConnected) return;
       if (await use(token, look)) return;
     } catch (error) {
       new Notice(`Ring Studio: could not bake the token: ${error instanceof Error ? error.message : String(error)}`);
     }
-    button.setButtonText(text);
+    this.showProgress(null);
     this.applying = false;
     this.showState();
     void this.play();
+  }
+
+  /** The bake's progress, 0 to 1: baking the frames is the first half, recording them the second; null hides it. */
+  private showProgress(share: number | null): void {
+    const { el, label, bar } = this.progress;
+    el.toggle(share !== null);
+    this.note.toggle(share === null);
+    if (share === null) return;
+    bar.value = share;
+    label.setText(`${share < 0.5 ? 'Baking frames' : 'Recording'}… ${Math.round(share * 100)}%`);
   }
 
   /** Plays the animated layers in the previews, about `FPS` frames a second, while the Studio is open and not baking. */
