@@ -6,11 +6,12 @@ import { loadRecipe, moveRecipe, recipeColour, saveRecipe, type RecipeLook } fro
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
 import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
-import { greyPixels, loadSubject, RingStudio } from './studio.ts';
+import { greyPixels, holdEscape, loadSubject, RingStudio } from './studio.ts';
 
 /** A baked image handed to the creator, waiting for the creator to save it, then for its recipe to be written. */
 interface Baked {
-  webp: Uint8Array;
+  /** The baked token's bytes: a WebP, or a WebM when animated. */
+  bytes: Uint8Array;
   look: RecipeLook;
   subject: Blob;
   /** A custom mask's greyscale PNG, or null. */
@@ -115,6 +116,7 @@ class RingStudioSettingTab extends PluginSettingTab {
 /** Adds the Ring Studio button to Atlas' token creator and keeps recipes with their token images; returns what stops it. */
 function start(plugin: RingStudioPlugin): () => void {
   const { app, settings } = plugin;
+  plugin.registerDomEvent(window, 'keydown', holdEscape, true);
   const studioFolder = (): string => plugin.folder;
   const save = (): Promise<void> => plugin.saveData(settings);
   const baked = new Set<Baked>();
@@ -160,10 +162,10 @@ function start(plugin: RingStudioPlugin): () => void {
     }),
     app.vault.on('create', (file) => {
       if (!(file instanceof TFile)) return;
-      const waiting = [...baked].filter((entry) => waitsForSave(entry, Date.now()) && !entry.imagePath && entry.webp.length === file.stat.size);
+      const waiting = [...baked].filter((entry) => waitsForSave(entry, Date.now()) && !entry.imagePath && entry.bytes.length === file.stat.size);
       if (!waiting.length) return;
       void app.vault.readBinary(file).then((data) => {
-        const match = waiting.find((entry) => waitsForSave(entry, Date.now()) && sameBytes(entry.webp, new Uint8Array(data)));
+        const match = waiting.find((entry) => waitsForSave(entry, Date.now()) && sameBytes(entry.bytes, new Uint8Array(data)));
         if (match) saved(match, file);
       });
     }),
@@ -234,15 +236,15 @@ async function openStudio(
     // Edit token after an Apply shows the baked image as a `blob:`, so the stored image is the one it was baked for
     const imagePath = card.imagePath ?? shown?.imagePath ?? null;
     const upload = (files: File[]) => uploadRing(app, studioFolder, card.size, files);
-    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, async (webp, look, subjectFile, maskFile) => {
-      const given = await card.give(webp);
+    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, async (token, look, subjectFile, maskFile) => {
+      const given = await card.give(token);
       if (!given) {
         new Notice(`Ring Studio: ${card.creating ? 'Create' : 'Edit'} token did not take the baked image.`);
         return false;
       }
-      bake(given, { webp: new Uint8Array(await webp.arrayBuffer()), look, subject: subjectFile, mask: maskFile, imagePath });
+      bake(given, { bytes: new Uint8Array(await token.arrayBuffer()), look, subject: subjectFile, mask: maskFile, imagePath });
       return true;
-    }).open();
+    }, card.name).open();
   } catch (error) {
     new Notice(`Ring Studio: could not open the Ring Studio: ${error instanceof Error ? error.message : String(error)}`);
   }

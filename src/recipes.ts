@@ -1,7 +1,8 @@
 // Recipes (docs/design.md, "Editing it again"): the choices that rebuild a dynamic token, in `<Ring Studio folder>/Recipes/`,
-// keyed by the token image's path, with a copy of the subject and any custom mask beside them. Type imports only, so it is tested.
+// keyed by the token image's path, with a copy of the subject and any custom mask beside them. Only type imports from Obsidian, so it is tested.
 import type { App, TFile } from 'obsidian';
 import type { Framing } from './bake.ts';
+import { mimeOf } from './frames.ts';
 import { MASK_PRESETS, type MaskLine, type MaskPreset } from './masks.ts';
 
 export interface Recipe {
@@ -80,7 +81,9 @@ async function write(app: App, path: string, data: string | ArrayBuffer): Promis
   else await (file ? app.vault.modifyBinary(file, data) : app.vault.createBinary(path, data));
 }
 
-const EXTENSIONS: Record<string, string> = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/gif': 'gif' };
+const EXTENSIONS: Record<string, string> = {
+  'image/png': 'png', 'image/apng': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'video/webm': 'webm', 'video/mp4': 'mp4',
+};
 
 /** Saves the recipe of the token image just saved, with a copy of its subject and its custom mask's PNG, if any. */
 export async function saveRecipe(
@@ -115,7 +118,7 @@ export async function loadRecipe(app: App, studioFolder: string, imagePath: stri
   const mask = maskImage && app.vault.getFileByPath(`${folder}/${maskImage}`);
   return {
     look,
-    subject: new Blob([await app.vault.readBinary(subject)], { type: `image/${subject.extension === 'jpg' ? 'jpeg' : subject.extension}` }),
+    subject: new Blob([await app.vault.readBinary(subject)], { type: mimeOf(subject.extension) }),
     mask: mask ? new Blob([await app.vault.readBinary(mask)], { type: 'image/png' }) : null,
   };
 }

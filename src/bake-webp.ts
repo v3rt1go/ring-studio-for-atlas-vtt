@@ -1,4 +1,5 @@
 import { bakePixels, plainBand, subjectBox, type Framing, type Rgba, type Ring } from './bake.ts';
+import { frameTimes, type Frames } from './frames.ts';
 import { maskPixels, type MaskPreset } from './masks.ts';
 import type { RingDesign } from './ring-library.ts';
 import type { Frame } from './rings.ts';
@@ -6,7 +7,7 @@ import type { Frame } from './rings.ts';
 /** Atlas keeps a still WebP that fits its 400 px token preset as it is, alpha included (ADR 0004). */
 export const BAKE_SIZE = 400;
 
-/** Everything a dynamic token is baked from. */
+/** Everything a dynamic token is baked from; an animated layer gives its frame of the moment. */
 export interface Look {
   subject: ImageBitmap;
   framing: Framing;
@@ -63,8 +64,8 @@ async function backgroundAt(look: Look): Promise<string | Rgba | null> {
   return canvas.getImageData(0, 0, BAKE_SIZE, BAKE_SIZE);
 }
 
-/** Bakes the look on a 400 × 400 canvas: the token image, and the subject's own layer (inside the ring and where it pops out) for the Studio's step previews. */
-export async function bakeSteps(look: Look): Promise<{ baked: ImageData; layer: ImageData }> {
+/** Bakes the look on a 400 × 400 canvas: the token image, and the subject's own layer (inside the ring and where it pops out) for the Studio's step previews, unless `withLayer` is false. */
+export async function bakeSteps(look: Look, withLayer = true): Promise<{ baked: ImageData; layer: ImageData }> {
   const canvas = context();
   const box = subjectBox(look.subject.width, look.subject.height, BAKE_SIZE, look.framing);
   canvas.drawImage(look.subject, box.x, box.y, box.width, box.height);
@@ -74,14 +75,14 @@ export async function bakeSteps(look: Look): Promise<{ baked: ImageData; layer: 
   const layers = { subject: baked, mask: typeof look.mask === 'string' ? maskPixels(look.mask, BAKE_SIZE) : look.mask, ringShare: look.ringShare, ringColour: look.ringColour };
   // the same bake with a see-through ring and no background leaves only what the subject gives
   const clearRing = { pixels: { width: BAKE_SIZE, height: BAKE_SIZE, data: new Uint8ClampedArray(BAKE_SIZE * BAKE_SIZE * 4) }, inner: ring.inner };
-  layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }));
+  if (withLayer) layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }));
   baked.data.set(bakePixels({ ...layers, ring, background: await backgroundAt(look) }));
   return { baked, layer };
 }
 
 /** Bakes the look on a 400 × 400 canvas. */
 export async function bakeImage(look: Look): Promise<ImageData> {
-  return (await bakeSteps(look)).baked;
+  return (await bakeSteps(look, false)).baked;
 }
 
 /** The baked look as a transparent WebP, the token image Atlas keeps as it is. */
@@ -89,4 +90,51 @@ export async function bakeWebp(look: Look): Promise<Blob> {
   const canvas = new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE);
   canvas.getContext('2d')?.putImageData(await bakeImage(look), 0, 0);
   return canvas.convertToBlob({ type: 'image/webp' });
+}
+
+/**
+ * The look with an animated subject or background as a looping WebM (ADR 0007): every frame baked first, then played
+ * into a `MediaRecorder` at its time, so a slow bake can't stretch the video. Recording takes as long as the loop.
+ * `progress` hears the share done, baking then recording.
+ */
+export async function bakeWebm(look: Look, subject: Frames, background: Frames | null, progress: (share: number) => void = () => undefined): Promise<Blob> {
+  const { times, step } = frameTimes([subject.duration, background?.duration ?? 0]);
+  const baked: ImageBitmap[] = [];
+  try {
+    for (const t of times) {
+      const frame = { ...look, subject: await subject.at(t), backgroundImage: background ? await background.at(t) : look.backgroundImage };
+      baked.push(await createImageBitmap(await bakeImage(frame)));
+      progress((baked.length / times.length) * 0.5);
+    }
+    return await record(baked, step, (share) => progress(0.5 + share * 0.5));
+  } finally {
+    for (const bitmap of baked) bitmap.close();
+  }
+}
+
+/** Plays the frames into a VP9 WebM with alpha, each for `step` ms. */
+async function record(frames: readonly ImageBitmap[], step: number, progress: (share: number) => void): Promise<Blob> {
+  const canvas = createEl('canvas', { attr: { width: BAKE_SIZE, height: BAKE_SIZE } });
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('No 2D canvas');
+  const stream = canvas.captureStream(0);
+  const [track] = stream.getVideoTracks() as CanvasCaptureMediaStreamTrack[];
+  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 4_000_000 });
+  const chunks: Blob[] = [];
+  recorder.addEventListener('dataavailable', (event) => { if (event.data.size) chunks.push(event.data); });
+  const stopped = new Promise((resolve) => recorder.addEventListener('stop', resolve, { once: true }));
+  recorder.start();
+  const start = performance.now();
+  for (const [i, frame] of frames.entries()) {
+    context.clearRect(0, 0, BAKE_SIZE, BAKE_SIZE);
+    context.drawImage(frame, 0, 0);
+    track.requestFrame();
+    progress((i + 1) / frames.length);
+    // held until the next frame's time: the last one too, or the loop ends early
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, start + (i + 1) * step - performance.now())));
+  }
+  recorder.stop();
+  await stopped;
+  track.stop();
+  return new Blob(chunks, { type: 'video/webm' });
 }

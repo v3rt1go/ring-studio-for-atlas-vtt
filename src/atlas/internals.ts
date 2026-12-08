@@ -84,7 +84,7 @@ function readCard(app: App, card: HTMLElement): CreatorCard {
       // Off before the drop: Edit token copies the card's ring to the new image and crops it to a circle while it's on
       const ring = (): Element | null => creator.querySelector(`${CREATOR.card} ${CREATOR.cardRing}`);
       if (!(await ringOff(ring))) return null;
-      // Atlas names the card after the file, with its `_` and `-` as spaces; WebP, or it's renamed on save
+      // Atlas names the card after the file, with its `_` and `-` as spaces; WebP (a WebM when animated), or it's renamed on save
       drop(target, image, name);
       const fresh = await until(() => {
         const shown = creator.querySelector<HTMLElement>(CREATOR.card);
@@ -103,7 +103,7 @@ const nameOf = (el: Element): HTMLInputElement | null => el.querySelector(CREATO
 
 function drop(target: Element, image: Blob, name: string): void {
   const data = new DataTransfer();
-  data.items.add(new File([image], `${name}.webp`, { type: 'image/webp' }));
+  data.items.add(new File([image], `${name}.${image.type === 'video/webm' ? 'webm' : 'webp'}`, { type: image.type || 'image/webp' }));
   target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
 }
 

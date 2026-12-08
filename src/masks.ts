@@ -76,3 +76,36 @@ export function paintStroke(mask: Uint8Array, size: number, from: { x: number; y
     }
   }
 }
+
+/**
+ * Fills a polygon (canvas pixel corners, closed back to the first) on a size × size mask, in place, its edge
+ * antialiased with 4 × 4 samples a pixel (even-odd rule). As a brush stroke, it only raises pixels, or lowers them when erasing.
+ */
+export function fillPolygon(mask: Uint8Array, size: number, points: readonly { x: number; y: number }[], erase: boolean): void {
+  if (points.length < 3) return;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const left = Math.max(0, Math.floor(Math.min(...xs)));
+  const right = Math.min(size, Math.ceil(Math.max(...xs)));
+  const top = Math.max(0, Math.floor(Math.min(...ys)));
+  const bottom = Math.min(size, Math.ceil(Math.max(...ys)));
+  const inside = (x: number, y: number): boolean => {
+    let odd = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const a = points[i];
+      const b = points[j];
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
+    }
+    return odd;
+  };
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      let hits = 0;
+      for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) if (inside(x + (sx + 0.5) / 4, y + (sy + 0.5) / 4)) hits++;
+      if (!hits) continue;
+      const value = Math.round((255 * hits) / 16);
+      const i = y * size + x;
+      mask[i] = erase ? Math.min(mask[i], 255 - value) : Math.max(mask[i], value);
+    }
+  }
+}
