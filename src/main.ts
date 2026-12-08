@@ -1,4 +1,4 @@
-import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef, type TextComponent } from 'obsidian';
+import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef } from 'obsidian';
 import { CREATOR_BUTTON } from './atlas/dom.ts';
 import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
@@ -33,8 +33,6 @@ const DEFAULT_FOLDER = 'Ring Studio';
 interface Settings {
   /** Unset: `DEFAULT_FOLDER`. */
   folder?: string;
-  /** The background images the Studio offers, and where Upload puts one. Unset: `<folder>/Backgrounds`. */
-  backgroundFolder?: string;
   /** The vault rings last baked with, newest first (`recentRings`): their vault paths. */
   recentRings: string[];
   /** What the Studio starts from on a token with no recipe. */
@@ -60,10 +58,6 @@ export default class RingStudioPlugin extends Plugin {
     return this.settings.folder ?? DEFAULT_FOLDER;
   }
 
-  get backgroundFolder(): string {
-    return this.settings.backgroundFolder ?? `${this.folder}/Backgrounds`;
-  }
-
   /** Moves nothing: Ring Studio reads the new folder, and the user moves the old one in Obsidian. */
   async setFolder(folder: string): Promise<void> {
     const path = normalizePath(folder.trim());
@@ -85,20 +79,9 @@ class RingStudioSettingTab extends PluginSettingTab {
     new Setting(el).setHeading().setName('Ring Studio for Atlas VTT')
       .setDesc('Bakes token images in Atlas VTT\'s Create token and Edit token: open them, then click Ring Studio on a token.');
     new Setting(el).setName('Folder')
-      .setDesc('The vault folder for rings (Rings/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.')
+      .setDesc('The vault folder for rings (Rings/), backgrounds (Backgrounds/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.')
       .addText((text) => text.setPlaceholder(DEFAULT_FOLDER).setValue(settings.folder ?? '')
-        .onChange(async (value) => {
-          await plugin.setFolder(value || DEFAULT_FOLDER);
-          backgrounds.setPlaceholder(plugin.backgroundFolder);
-        }));
-    let backgrounds!: TextComponent;
-    new Setting(el).setName('Backgrounds folder')
-      .setDesc('The background images the Studio offers, and where Upload puts a new one. Empty: Backgrounds/ in the folder above.')
-      .addText((text) => (backgrounds = text).setPlaceholder(`${plugin.folder}/Backgrounds`).setValue(settings.backgroundFolder ?? '').onChange((value) => {
-        const path = normalizePath(value.trim());
-        settings.backgroundFolder = value.trim() && path !== '/' ? path : undefined;
-        void save();
-      }));
+        .onChange((value) => plugin.setFolder(value || DEFAULT_FOLDER)));
     new Setting(el).setName('Sample rings')
       .setDesc('Downloads three rings (Aged brass, Brushed silver, Forged steel) from this plugin\'s GitHub repository into the Rings folder. Rings already there are kept.')
       .addButton((button) => button.setButtonText('Download').onClick(async () => {
@@ -218,7 +201,7 @@ function start(plugin: RingStudioPlugin): () => void {
         settings.recentRings = recent;
         void save();
       };
-      void openStudio(app, shown, studioFolder(), plugin.backgroundFolder, shownBy.get(shown.element) ?? null, bake, settings, keepRecent);
+      void openStudio(app, shown, studioFolder(), shownBy.get(shown.element) ?? null, bake, settings, keepRecent);
     });
     return button;
   }, creatorClosed);
@@ -246,7 +229,7 @@ async function cardImage(app: App, card: CreatorCard): Promise<Blob | null> {
 }
 
 async function openStudio(
-  app: App, card: CreatorCard, studioFolder: string, backgroundFolder: string, shown: Baked | null, bake: (card: HTMLElement, entry: Omit<Baked, 'saved' | 'closedAt'>) => void,
+  app: App, card: CreatorCard, studioFolder: string, shown: Baked | null, bake: (card: HTMLElement, entry: Omit<Baked, 'saved' | 'closedAt'>) => void,
   settings: Settings, keepRecent: (recent: string[]) => void,
 ): Promise<void> {
   try {
@@ -270,6 +253,8 @@ async function openStudio(
     // Edit token after an Apply shows the baked image as a `blob:`, so the stored image is the one it was baked for
     const imagePath = card.imagePath ?? shown?.imagePath ?? null;
     const upload = (files: File[]) => uploadRing(app, studioFolder, card.size, files);
+    // the background images the Studio offers, and where Upload puts one
+    const backgroundFolder = `${studioFolder}/Backgrounds`;
     const uploadBackground = async (file: File): Promise<string> => {
       const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
       if (!LAYER_EXTENSIONS.has(extension)) throw new Error(`${file.name} isn't an image or a video`);
