@@ -12,7 +12,65 @@
 }
 
 .ring-studio {
-  width: min(760px, 92vw);
+  width: min(880px, 94vw);
+}
+
+/* each setting: its name and controls on one line, its help text under both, the full width */
+.ring-studio__controls .setting-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--size-4-3);
+  row-gap: var(--size-2-2);
+}
+
+.ring-studio__controls .setting-item-info {
+  display: contents;
+}
+
+.ring-studio__controls .setting-item-name {
+  grid-area: 1 / 1;
+}
+
+.ring-studio__controls .setting-item-control {
+  grid-area: 1 / 2;
+  flex-wrap: wrap;
+}
+
+.ring-studio__controls .setting-item-description {
+  grid-column: 1 / -1;
+  padding-top: 0;
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+}
+
+/* the rings take a line of their own under the help text */
+.ring-studio__ring-setting .ring-studio__rings {
+  grid-column: 1 / -1;
+}
+
+/* the box beside the slider shows its value: Obsidian's own value label would repeat it */
+.ring-studio .setting-item-control:has(> .ring-studio__number) .slider-value {
+  display: none;
+}
+
+.ring-studio__number {
+  width: 4.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ring-studio button .ring-studio__icon {
+  display: flex;
+}
+
+.ring-studio button .ring-studio__icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+.ring-studio button:has(> .ring-studio__icon) {
+  gap: var(--size-4-1);
 }
 
 /* over Atlas' token creator, which sits at z-index 10000 (Atlas 0.22.1, `.atlas-token-creator`) */
@@ -102,7 +160,7 @@
 
 .ring-studio__warning {
   margin: 0 0 var(--size-4-2);
-  font-size: var(--font-ui-small);
+  font-size: var(--font-ui-smaller);
 }
 
 .ring-studio__mask-row {
@@ -164,6 +222,8 @@
 
 .ring-studio__footer {
   grid-column: 1 / -1;
+  padding-top: var(--size-4-3);
+  border-top: var(--border-width) solid var(--background-modifier-border);
   display: flex;
   align-items: center;
   gap: var(--size-4-2);
@@ -173,7 +233,8 @@
   flex: 1;
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--font-ui-small);
+  font-size: calc(var(--font-ui-smaller) - 1px);
+  line-height: var(--line-height-tight);
 }
 
 .ring-studio__progress {
@@ -227,12 +288,3 @@
   color: var(--text-normal);
 }
 
-/* The ring row on its own line, From the vault… and Upload ring… under it */
-.ring-studio__ring-setting .setting-item-control {
-  flex-wrap: wrap;
-}
-
-.ring-studio__ring-setting .ring-studio__rings {
-  flex-basis: 100%;
-  justify-content: flex-end;
-}

@@ -1,4 +1,4 @@
-import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, Setting, type App, type SliderComponent, type TFile, type ToggleComponent } from 'obsidian';
+import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, setIcon, Setting, type App, type TFile, type ToggleComponent } from 'obsidian';
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import { hasTransparency } from './background.ts';
 import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, type Look } from './bake-webp.ts';
@@ -32,6 +32,66 @@ function download(file: Blob, name: string): void {
   createEl('a', { attr: { href: url, download: name } }).click();
   // the download has read it by then
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Upload… and From the vault…, the same in every section: icons, named by their tooltips. */
+function fileButtons(setting: Setting, upload: string, onUpload: () => void, vault: string, onVault: () => void): void {
+  setting.addButton((button) => button.setIcon('upload').setTooltip(upload).onClick(onUpload));
+  setting.addButton((button) => button.setIcon('vault').setTooltip(vault).onClick(onVault));
+}
+
+/** A button's icon before its text. */
+function labelled(button: ButtonComponent, icon: string, text: string): ButtonComponent {
+  button.buttonEl.empty();
+  setIcon(button.buttonEl.createSpan({ cls: 'ring-studio__icon' }), icon);
+  button.buttonEl.createSpan({ text });
+  return button;
+}
+
+/** A typed value, read with a comma as a decimal point too (`.8` and `0,8` are 0.8); null for none. */
+function typedNumber(text: string): number | null {
+  const value = Number(text.trim().replace(',', '.'));
+  return text.trim() && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * A slider with a box to type its value in, kept in step with each other; a typed value is rounded to the slider's
+ * step and kept in its limits. Returns what shows a value set from elsewhere.
+ */
+function numberSlider(setting: Setting, min: number, max: number, value: number, change: (value: number) => void): (value: number) => void {
+  const shown = (value: number): string => value.toFixed(2);
+  let box!: HTMLInputElement;
+  let set!: (value: number) => void;
+  setting.addText((text) => {
+    box = text.inputEl;
+    box.addClass('ring-studio__number');
+    box.setAttrs({ inputmode: 'decimal', 'aria-label': setting.nameEl.textContent ?? '' });
+    text.setValue(shown(value));
+    box.addEventListener('change', () => {
+      const typed = typedNumber(box.value);
+      const next = typed === null ? null : Math.min(max, Math.max(min, Math.round(typed * 100) / 100));
+      if (next !== null) {
+        set(next);
+        change(next);
+      }
+      box.value = shown(next ?? value);
+    });
+  });
+  setting.addSlider((slider) => {
+    slider.setLimits(min, max, 0.01).setValue(value).onChange((next) => {
+      value = next;
+      box.value = shown(next);
+      change(next);
+    });
+    set = (next) => {
+      value = next;
+      slider.setValue(next);
+      box.value = shown(next);
+    };
+  });
+  // the box after the slider
+  setting.controlEl.appendChild(box);
+  return set;
 }
 
 function pixelsOf(image: ImageBitmap): ImageData {
@@ -201,7 +261,7 @@ export class RingStudio extends Modal {
   private applyButton!: ButtonComponent;
   private downloadButton!: ButtonComponent;
   private popOutToggle!: ToggleComponent;
-  private zoomSlider!: SliderComponent;
+  private showZoom!: (zoom: number) => void;
   private note!: HTMLElement;
   /** Shown in the note's place while an animated token bakes. */
   private progress!: { el: HTMLElement; label: HTMLElement; bar: HTMLProgressElement };
@@ -230,6 +290,8 @@ export class RingStudio extends Modal {
     private readonly keepRecent: (recent: string[]) => void,
     /** Upload ring…: copies the files chosen into the Rings folder; the ring, if one was found, and what was found. */
     private readonly upload: (files: File[]) => Promise<{ ring: RingDesign | null; message: string }>,
+    /** Upload… for a background: copies the image into the Backgrounds folder; its vault path. */
+    private readonly uploadBackground: (file: File) => Promise<string>,
     /** Hands the baked token (a WebP, or a WebM when animated) to the creator, with what made it; false when the creator didn't take it. */
     private readonly apply: (token: Blob, look: RecipeLook, subject: Blob, mask: Blob | null) => Promise<boolean>,
     /** The card's name, which a download is named after. */
@@ -289,7 +351,7 @@ export class RingStudio extends Modal {
     const progress = footer.createDiv({ cls: 'ring-studio__progress' });
     this.progress = { el: progress, label: progress.createDiv({ attr: { 'aria-live': 'polite' } }), bar: progress.createEl('progress', { attr: { max: 1, value: 0 } }) };
     progress.hide();
-    this.downloadButton = new ButtonComponent(footer).setButtonText('Download').setTooltip('Save the token image to your computer');
+    this.downloadButton = labelled(new ButtonComponent(footer), 'download', 'Download').setTooltip('Save the token image to your computer');
     this.downloadButton.onClick(() => this.busy(async (token) => {
       download(token, `${this.name || 'token'}.${token.type === 'video/webm' ? 'webm' : 'webp'}`);
     }));
@@ -389,11 +451,10 @@ export class RingStudio extends Modal {
       input.value = '';
       if (file) void this.setSubject(file);
     });
-    new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.')
-      .addButton((button) => button.setButtonText('Choose another image…').onClick(() => input.click()))
-      .addButton((button) => button.setButtonText('From the vault…').onClick(() => new VaultImagePicker(this.app, (file) => {
-        void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: mimeOf(file.extension) })));
-      }).open()));
+    const subject = new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.');
+    fileButtons(subject, 'Upload an image or a video', () => input.click(), 'Choose an image or a video from the vault', () => new VaultImagePicker(this.app, (file) => {
+      void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: mimeOf(file.extension) })));
+    }).open());
   }
 
   private async setSubject(file: Blob): Promise<void> {
@@ -412,7 +473,7 @@ export class RingStudio extends Modal {
   private addRingControls(el: HTMLElement): void {
     const ring = new Setting(el).setName('Ring').setDesc('Rings come from the Rings folder of the Ring Studio folder.');
     ring.settingEl.addClass('ring-studio__ring-setting');
-    const designs = ring.controlEl.createDiv({ cls: 'ring-studio__rings' });
+    const designs = ring.settingEl.createDiv({ cls: 'ring-studio__rings' });
     const found = ring.descEl.createDiv({ cls: 'ring-studio__ring-found', attr: { 'aria-live': 'polite' } });
     const drawRow = (): void => {
       designs.empty();
@@ -420,7 +481,7 @@ export class RingStudio extends Modal {
       const recent = recentRings(this.recent, null, new Set(vault.map((design) => design.id)));
       if (!RINGS.includes(this.look.ring) && !recent.includes(this.look.ring.id)) recent.push(this.look.ring.id);
       for (const design of [...RINGS, ...recent.flatMap((id) => vault.filter((design) => design.id === id))]) {
-        const button = designs.createEl('button', { cls: 'ring-studio__ring', attr: { 'aria-label': ringLabel(design), type: 'button' } });
+        const button = designs.createEl('button', { cls: 'ring-studio__ring', attr: { 'aria-label': ringLabel(design), title: ringLabel(design), type: 'button' } });
         button.appendChild(ringPicture(design, 40));
         button.toggleClass('is-active', design === this.look.ring);
         button.addEventListener('click', () => choose(design));
@@ -447,24 +508,24 @@ export class RingStudio extends Modal {
         found.setText(`Could not add the ring: ${error instanceof Error ? error.message : String(error)}`);
       }
     });
-    ring.addButton((button) => button.setButtonText('From the vault…').onClick(() => new VaultRingPicker(this.app, this.vaultRings, (design) => {
+    fileButtons(ring, 'Upload a ring: one image, or a ring set (its image and its .json)', () => input.click(), 'Choose a ring from the vault', () => new VaultRingPicker(this.app, this.vaultRings, (design) => {
       this.remember(design);
       choose(design);
-    }).open()));
-    ring.addButton((button) => button.setButtonText('Upload ring…').setTooltip('One ring image, or a ring set: its image and its .json').onClick(() => input.click()));
+    }).open());
     drawRow();
     new Setting(el).setName('Ring colour').setDesc("Starts from the token's Atlas ring colour.")
       .addColorPicker((picker) => picker.setValue(this.look.ringColour).onChange((value) => { this.look.ringColour = value; this.draw(); }));
-    new Setting(el).setName('Ring share').setDesc("The ring's width in the token image.")
-      .addSlider((slider) => slider.setLimits(0.6, 1, 0.01).setValue(this.look.ringShare).setDynamicTooltip()
-        .onChange((value) => { this.look.ringShare = value; this.draw(); }));
+    numberSlider(new Setting(el).setName('Ring share').setDesc("The ring's width in the token image."), 0.6, 1, this.look.ringShare, (value) => {
+      this.look.ringShare = value;
+      this.draw();
+    });
     const background = new Setting(el).setName('Background').setDesc("Shows through a cut-out subject. A ring set's background comes with a Foundry ring set.");
     let colourEl!: HTMLElement;
-    let imageButton!: ButtonComponent;
+    let imageButtons!: HTMLElement[];
     const mode = this.backgroundPath === 'ring' ? 'ring' : this.backgroundPath ? 'image' : this.look.background ? 'colour' : 'none';
     const show = (value: string): void => {
       colourEl.toggle(value === 'colour');
-      imageButton.buttonEl.toggle(value === 'image');
+      for (const button of imageButtons) button.toggle(value === 'image');
     };
     background.addDropdown((dropdown) => dropdown.addOptions({ none: 'None', colour: 'Colour', image: 'Image', ring: "Ring set's" }).setValue(mode).onChange((value) => {
       this.look.background = value === 'colour' ? this.backgroundColour : null;
@@ -483,7 +544,20 @@ export class RingStudio extends Modal {
         this.draw();
       });
     });
-    background.addButton((button) => { imageButton = button.setButtonText('Choose…').onClick(() => this.chooseBackground()); });
+    const backgroundInput = el.createEl('input', { attr: { type: 'file', accept: 'image/*,video/webm,video/mp4,.webm,.mp4', hidden: '' } });
+    backgroundInput.addEventListener('change', async () => {
+      const file = backgroundInput.files?.[0];
+      backgroundInput.value = '';
+      if (!file) return;
+      try {
+        this.backgroundPath = await this.uploadBackground(file);
+        this.setBackgroundImage(true);
+      } catch (error) {
+        new Notice(`Ring Studio: could not add the background: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+    fileButtons(background, 'Upload a background image or video', () => backgroundInput.click(), 'Choose a background from the vault', () => this.chooseBackground());
+    imageButtons = [...background.controlEl.querySelectorAll('button')];
     show(mode);
     if (mode === 'image') this.setBackgroundImage(true);
   }
@@ -530,9 +604,10 @@ export class RingStudio extends Modal {
   }
 
   private addSubjectControls(el: HTMLElement): void {
-    new Setting(el).setName('Zoom').setDesc('Or scroll or pinch on the preview. Drag the preview to move the subject.')
-      .addSlider((slider) => { this.zoomSlider = slider.setLimits(0.5, 3, 0.01).setValue(this.look.framing.zoom).setDynamicTooltip()
-        .onChange((value) => { this.look.framing.zoom = value; this.draw(); }); });
+    this.showZoom = numberSlider(new Setting(el).setName('Zoom').setDesc('Or scroll or pinch on the preview. Drag the preview to move the subject.'), 0.5, 3, this.look.framing.zoom, (value) => {
+      this.look.framing.zoom = value;
+      this.draw();
+    });
     new Setting(el).setName('Pop-out').setDesc('Draws the subject over the ring where the picture below says. Needs art with a transparent background.')
       .addToggle((t) => { this.popOutToggle = t.setValue(this.popOut); });
     this.warning = el.createEl('p', {
@@ -581,8 +656,8 @@ export class RingStudio extends Modal {
     if (!this.note) return;
     this.applyButton.setDisabled(this.applying);
     this.downloadButton.setDisabled(this.applying);
-    this.note.setText(`${this.animated ? 'Animated: the token is recorded as a looping WebM video (up to 10 s), in as long as the loop runs. Keep Obsidian in front until it is done. ' : ''}`
-      + "Apply turns this token's Atlas ring off, here and on the maps it's placed on. Turning it back on draws a second ring.");
+    this.note.setText(`${this.animated ? 'Animated: recorded as a looping WebM (up to 10 s) in as long as the loop runs; keep Obsidian in front meanwhile. ' : ''}`
+      + "Apply turns this token's Atlas ring off, here and on its maps; turning it back on draws a second ring.");
     if (this.popOut) this.cutOut ??= hasTransparency(pixelsOf(this.subject.frames.first));
     this.warning.toggle(this.popOut && this.cutOut === false);
   }
@@ -632,7 +707,7 @@ export class RingStudio extends Modal {
       const box = this.large.getBoundingClientRect();
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002));
       this.look.framing = zoomAt(this.look.framing, factor, (event.clientX - box.left) / (box.width || 1), (event.clientY - box.top) / (box.height || 1));
-      this.zoomSlider.setValue(this.look.framing.zoom);
+      this.showZoom(this.look.framing.zoom);
       this.draw();
     }, { passive: false });
   }

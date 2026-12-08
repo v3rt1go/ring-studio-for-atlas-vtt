@@ -2,9 +2,10 @@ import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFil
 import { CREATOR_BUTTON } from './atlas/dom.ts';
 import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
-import { loadRecipe, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
+import { loadRecipe, madeFolder, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
 import { LAYER_EXTENSIONS, mimeOf } from './frames.ts';
+import { freeName } from './rings.ts';
 import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
 import { greyPixels, holdEscape, loadSubject, RingStudio } from './studio.ts';
@@ -252,7 +253,14 @@ async function openStudio(
     // Edit token after an Apply shows the baked image as a `blob:`, so the stored image is the one it was baked for
     const imagePath = card.imagePath ?? shown?.imagePath ?? null;
     const upload = (files: File[]) => uploadRing(app, studioFolder, card.size, files);
-    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, async (token, look, subjectFile, maskFile) => {
+    const uploadBackground = async (file: File): Promise<string> => {
+      const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+      if (!LAYER_EXTENSIONS.has(extension)) throw new Error(`${file.name} isn't an image or a video`);
+      const folder = await madeFolder(app, `${studioFolder}/Backgrounds`);
+      const name = freeName(file.name.slice(0, -extension.length - 1) || 'background', (candidate) => app.vault.getAbstractFileByPath(`${folder}/${candidate}.${extension}`) !== null);
+      return (await app.vault.createBinary(`${folder}/${name}.${extension}`, await file.arrayBuffer())).path;
+    };
+    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, uploadBackground, async (token, look, subjectFile, maskFile) => {
       const given = await card.give(token);
       if (!given) {
         new Notice(`Ring Studio: ${card.creating ? 'Create' : 'Edit'} token did not take the baked image.`);
