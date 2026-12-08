@@ -158,7 +158,7 @@ Settings: the Ring Studio folder (`folder`). Also saved: `recentRings`, shown no
 
 Tests: `bake` and `masks` on a small canvas (a pixel above the ring in a top mask is the subject's, below it the ring's), the line mask from position, angle and softness, brush strokes (paint, erase, soft edge), the recipe round trip with a custom mask and an older top-left recipe, ring `.json` read on a Foundry fixture (ring and background frames) and the edge detection on a drawn ring, a background image under the ring, the recipe round trip, the recent list (dedupe, newest first, three, gone rings dropped), upload classification (set, ring, sprite sheet without `.json`) and the free name on a clash. Checked in Obsidian with stock Atlas 0.22.1 (`CLAUDE.md`, "Checking a change in Obsidian"): edit a placed token, bake it, see it on the map with no second ring, in the player window and after a reload.
 
-## Next: 0.4.0 (planned 2026-12-08)
+## 0.4.0 (released 2026-12-08)
 
 Issues in `v3rt1go/tabletop-suite`, milestone "Ring Studio 0.4.0".
 
