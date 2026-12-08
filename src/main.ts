@@ -4,6 +4,7 @@ import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCa
 import { markRingColours } from './atlas/ring-marks.ts';
 import { loadRecipe, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
+import { mimeOf } from './frames.ts';
 import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
 import { greyPixels, holdEscape, loadSubject, RingStudio } from './studio.ts';
@@ -187,7 +188,7 @@ function start(plugin: RingStudioPlugin): () => void {
     }
   };
 
-  const removeButtons = addToCreatorCards(app, (card) => {
+  const removeButtons = addToCreatorCards((card) => {
     const button = createEl('button', { cls: [...CREATOR_BUTTON, 'ring-studio-button'], attr: { type: 'button' } });
     setIcon(button.createSpan(), 'circle-dashed');
     button.createSpan({ text: 'Ring Studio' });
@@ -211,16 +212,26 @@ function start(plugin: RingStudioPlugin): () => void {
   };
 }
 
+/**
+ * The card's picture: in Edit token the stored file, since Atlas shows a video token through a `blob:` it has already
+ * let go of; in Create token what the card shows. Null for neither.
+ */
+async function cardImage(app: App, card: CreatorCard): Promise<Blob | null> {
+  const file = card.imagePath ? app.vault.getFileByPath(card.imagePath) : null;
+  if (file) return new Blob([await app.vault.readBinary(file)], { type: mimeOf(file.extension) });
+  return card.imageUrl ? (await fetch(card.imageUrl)).blob() : null;
+}
+
 async function openStudio(
   app: App, card: CreatorCard, studioFolder: string, shown: Baked | null, bake: (card: HTMLElement, entry: Omit<Baked, 'saved' | 'closedAt'>) => void,
   settings: Settings, keepRecent: (recent: string[]) => void,
 ): Promise<void> {
   try {
-    if (!card.imageUrl) return void new Notice('Ring Studio: this token has no image yet.');
-    const image = await (await fetch(card.imageUrl)).blob();
     // its recipe: still waiting for the creator's save, or saved with the token image
     const recipe = shown ?? (card.imagePath ? await loadRecipe(app, studioFolder, card.imagePath) : null);
-    const subject = await loadSubject(recipe?.subject ?? image);
+    const image = recipe ? null : await cardImage(app, card);
+    if (!recipe && !image) return void new Notice('Ring Studio: this token has no image yet.');
+    const subject = await loadSubject(recipe?.subject ?? image!);
     if (!subject) return void new Notice("Ring Studio: can't read this token's image.");
     const start: RecipeLook = recipe?.look ?? {
       ring: settings.ring,
