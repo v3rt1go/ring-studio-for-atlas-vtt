@@ -34,10 +34,10 @@ function download(file: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Upload… and From the vault…, the same in every section: icons, named by their tooltips. */
+/** Upload and Vault, the same in every section. */
 function fileButtons(setting: Setting, upload: string, onUpload: () => void, vault: string, onVault: () => void): void {
-  setting.addButton((button) => button.setIcon('upload').setTooltip(upload).onClick(onUpload));
-  setting.addButton((button) => button.setIcon('vault').setTooltip(vault).onClick(onVault));
+  setting.addButton((button) => labelled(button, 'upload', 'Upload').setTooltip(upload).onClick(onUpload));
+  setting.addButton((button) => labelled(button, 'vault', 'Vault').setTooltip(vault).onClick(onVault));
 }
 
 /** A button's icon before its text. */
@@ -67,6 +67,10 @@ function numberSlider(setting: Setting, min: number, max: number, value: number,
     box.addClass('ring-studio__number');
     box.setAttrs({ inputmode: 'decimal', 'aria-label': setting.nameEl.textContent ?? '' });
     text.setValue(shown(value));
+    // selected on focus, so a value typed replaces it; the click's mouseup would clear the selection
+    let focused = false;
+    box.addEventListener('focus', () => { focused = true; box.select(); });
+    box.addEventListener('mouseup', (event) => { if (focused) event.preventDefault(); focused = false; });
     box.addEventListener('change', () => {
       const typed = typedNumber(box.value);
       const next = typed === null ? null : Math.min(max, Math.max(min, Math.round(typed * 100) / 100));
@@ -203,20 +207,31 @@ class VaultRingPicker extends FuzzySuggestModal<RingDesign> {
   }
 }
 
-/** Picks an image of the vault, over the Ring Studio. */
+/** Picks an image or a video of the vault, or of one folder of it, each with a small picture, over the Ring Studio. */
 class VaultImagePicker extends FuzzySuggestModal<TFile> {
-  constructor(app: App, private readonly chosen: (file: TFile) => void, placeholder = 'Choose a vault image for the subject') {
+  constructor(app: App, private readonly chosen: (file: TFile) => void, placeholder = 'Choose a vault image for the subject', private readonly folder?: string) {
     super(app);
     this.modalEl.addClass('ring-studio-over');
     this.setPlaceholder(placeholder);
+    if (folder) this.emptyStateText = `No images in ${folder} yet. Close this and choose Upload.`;
   }
 
   getItems(): TFile[] {
-    return this.app.vault.getFiles().filter((file) => LAYER_EXTENSIONS.has(file.extension.toLowerCase()));
+    return this.app.vault.getFiles().filter((file) => LAYER_EXTENSIONS.has(file.extension.toLowerCase())
+      && (!this.folder || file.path.startsWith(`${this.folder}/`)));
+  }
+
+  renderSuggestion(match: FuzzyMatch<TFile>, el: HTMLElement): void {
+    el.addClass('ring-studio__ring-suggestion');
+    const src = this.app.vault.getResourcePath(match.item);
+    // a video shows its first frame
+    if (mimeOf(match.item.extension).startsWith('video/')) el.createEl('video', { cls: 'ring-studio__thumb', attr: { src, muted: '', preload: 'metadata', 'aria-hidden': 'true' } });
+    else el.createEl('img', { cls: 'ring-studio__thumb', attr: { src, alt: '', loading: 'lazy' } });
+    super.renderSuggestion(match, el.createDiv());
   }
 
   getItemText(file: TFile): string {
-    return file.path;
+    return this.folder ? file.path.slice(this.folder.length + 1) : file.path;
   }
 
   onChooseItem(file: TFile): void {
@@ -290,8 +305,10 @@ export class RingStudio extends Modal {
     private readonly keepRecent: (recent: string[]) => void,
     /** Upload ring…: copies the files chosen into the Rings folder; the ring, if one was found, and what was found. */
     private readonly upload: (files: File[]) => Promise<{ ring: RingDesign | null; message: string }>,
-    /** Upload… for a background: copies the image into the Backgrounds folder; its vault path. */
+    /** Upload for a background: copies the image into the backgrounds folder; its vault path. */
     private readonly uploadBackground: (file: File) => Promise<string>,
+    /** The background images Vault offers. */
+    private readonly backgroundFolder: string,
     /** Hands the baked token (a WebP, or a WebM when animated) to the creator, with what made it; false when the creator didn't take it. */
     private readonly apply: (token: Blob, look: RecipeLook, subject: Blob, mask: Blob | null) => Promise<boolean>,
     /** The card's name, which a download is named after. */
@@ -576,7 +593,7 @@ export class RingStudio extends Modal {
     new VaultImagePicker(this.app, (file) => {
       this.backgroundPath = file.path;
       this.setBackgroundImage(true);
-    }, 'Choose a vault image for the background').open();
+    }, 'Choose a background', this.backgroundFolder).open();
   }
 
   private setBackgroundImage(on: boolean): void {
@@ -625,7 +642,7 @@ export class RingStudio extends Modal {
     });
     this.customButton = presets.createEl('button', { attr: { type: 'button', role: 'radio', 'aria-label': 'Custom', title: 'Custom' } });
     this.customButton.addEventListener('click', () => this.editor.open());
-    row.createEl('button', { text: 'Edit mask', attr: { type: 'button' } }).addEventListener('click', () => this.editor.open());
+    labelled(new ButtonComponent(row), 'brush', 'Edit mask').onClick(() => this.editor.open());
     this.popOutToggle.onChange((on) => {
       this.popOut = on;
       row.toggle(on);

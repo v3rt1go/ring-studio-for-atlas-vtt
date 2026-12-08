@@ -33,6 +33,8 @@ const DEFAULT_FOLDER = 'Ring Studio';
 interface Settings {
   /** Unset: `DEFAULT_FOLDER`. */
   folder?: string;
+  /** The background images the Studio offers, and where Upload puts one. Unset: `<folder>/Backgrounds`. */
+  backgroundFolder?: string;
   /** The vault rings last baked with, newest first (`recentRings`): their vault paths. */
   recentRings: string[];
   /** What the Studio starts from on a token with no recipe. */
@@ -56,6 +58,10 @@ export default class RingStudioPlugin extends Plugin {
 
   get folder(): string {
     return this.settings.folder ?? DEFAULT_FOLDER;
+  }
+
+  get backgroundFolder(): string {
+    return this.settings.backgroundFolder ?? `${this.folder}/Backgrounds`;
   }
 
   /** Moves nothing: Ring Studio reads the new folder, and the user moves the old one in Obsidian. */
@@ -82,6 +88,13 @@ class RingStudioSettingTab extends PluginSettingTab {
       .setDesc('The vault folder for rings (Rings/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.')
       .addText((text) => text.setPlaceholder(DEFAULT_FOLDER).setValue(settings.folder ?? '')
         .onChange((value) => plugin.setFolder(value || DEFAULT_FOLDER)));
+    new Setting(el).setName('Backgrounds folder')
+      .setDesc('The background images the Studio offers, and where Upload puts a new one. Empty: Backgrounds/ in the folder above.')
+      .addText((text) => text.setPlaceholder(`${plugin.folder}/Backgrounds`).setValue(settings.backgroundFolder ?? '').onChange((value) => {
+        const path = normalizePath(value.trim());
+        settings.backgroundFolder = value.trim() && path !== '/' ? path : undefined;
+        void save();
+      }));
     new Setting(el).setName('Sample rings')
       .setDesc('Downloads three rings (Aged brass, Brushed silver, Forged steel) from this plugin\'s GitHub repository into the Rings folder. Rings already there are kept.')
       .addButton((button) => button.setButtonText('Download').onClick(async () => {
@@ -201,7 +214,7 @@ function start(plugin: RingStudioPlugin): () => void {
         settings.recentRings = recent;
         void save();
       };
-      void openStudio(app, shown, studioFolder(), shownBy.get(shown.element) ?? null, bake, settings, keepRecent);
+      void openStudio(app, shown, studioFolder(), plugin.backgroundFolder, shownBy.get(shown.element) ?? null, bake, settings, keepRecent);
     });
     return button;
   }, creatorClosed);
@@ -229,7 +242,7 @@ async function cardImage(app: App, card: CreatorCard): Promise<Blob | null> {
 }
 
 async function openStudio(
-  app: App, card: CreatorCard, studioFolder: string, shown: Baked | null, bake: (card: HTMLElement, entry: Omit<Baked, 'saved' | 'closedAt'>) => void,
+  app: App, card: CreatorCard, studioFolder: string, backgroundFolder: string, shown: Baked | null, bake: (card: HTMLElement, entry: Omit<Baked, 'saved' | 'closedAt'>) => void,
   settings: Settings, keepRecent: (recent: string[]) => void,
 ): Promise<void> {
   try {
@@ -256,11 +269,11 @@ async function openStudio(
     const uploadBackground = async (file: File): Promise<string> => {
       const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
       if (!LAYER_EXTENSIONS.has(extension)) throw new Error(`${file.name} isn't an image or a video`);
-      const folder = await madeFolder(app, `${studioFolder}/Backgrounds`);
+      const folder = await madeFolder(app, backgroundFolder);
       const name = freeName(file.name.slice(0, -extension.length - 1) || 'background', (candidate) => app.vault.getAbstractFileByPath(`${folder}/${candidate}.${extension}`) !== null);
       return (await app.vault.createBinary(`${folder}/${name}.${extension}`, await file.arrayBuffer())).path;
     };
-    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, uploadBackground, async (token, look, subjectFile, maskFile) => {
+    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, uploadBackground, backgroundFolder, async (token, look, subjectFile, maskFile) => {
       const given = await card.give(token);
       if (!given) {
         new Notice(`Ring Studio: ${card.creating ? 'Create' : 'Edit'} token did not take the baked image.`);
