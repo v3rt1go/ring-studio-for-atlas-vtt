@@ -149,9 +149,13 @@ The [`rings/`](rings/) folder of this repository has three rings to start with: 
 
 ### A plain ring
 
-Any square image with a transparent centre and a transparent outside works. Upload the image alone.
+Any image with a transparent opening in the middle and a transparent outside works: a plain band, or a frame with wings, spikes or a pendant. Upload the image alone.
 
-Ring Studio finds the ring by its transparency: the outermost band of mostly opaque circles around the centre. It writes the `.json` for you and shows where it found the inner edge, for example "Ring found: inner edge 0.67 of the image".
+Ring Studio finds the ring by its transparency. It centres the token on the ring's opening, keeps the whole frame (nothing past the band is cut off) and fills the opening with the subject, whatever the opening's shape. It writes the `.json` for you and shows where it found the inner edge, for example "Ring found: inner edge 0.67 of the image". A ring that isn't closed all round, such as a wreath open at the top, is found by its band of mostly opaque circles around the image's centre.
+
+A frame with art far outside its opening leaves less room for the subject. Raise **Ring share** to make the token bigger.
+
+A ring added with version 0.4.0 or earlier keeps the `.json` written then. If its wings or spikes are cut off, delete the `.json` next to the ring's image and open the Studio again: Ring Studio measures the ring again.
 
 If it gets the edges wrong, edit the numbers in the `.json`:
 
@@ -167,9 +171,9 @@ If it gets the edges wrong, edit the numbers in the `.json`:
 }
 ```
 
-- `frame` is a square centred on the ring. Its half width is 1.5 × the ring's inner radius, so the frame may reach past the image.
+- `frame` is a square centred on the ring's opening. Its half width is 1.5 × the ring's inner radius (the largest circle that fits in the opening), so the frame may reach past the image.
 - The ring's inner edge is ⅔ of the frame's half width from the centre.
-- `ringThickness` is the band's width, in frame half widths.
+- `ringThickness` is how far the ring's art reaches past the inner edge, in frame half widths. Art that reaches past the frame is still drawn.
 - `defaultColorBand` is there so the file also works in Foundry. Ring Studio doesn't read it.
 
 ### A Foundry ring set

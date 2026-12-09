@@ -2,7 +2,7 @@ import { bakePixels, plainBand, subjectBox, type Framing, type Rgba, type Ring }
 import { frameTimes, type Frames } from './frames.ts';
 import { maskPixels, type MaskPreset } from './masks.ts';
 import type { RingDesign } from './ring-library.ts';
-import type { Frame } from './rings.ts';
+import { ringBox, ringOpening, type Frame } from './rings.ts';
 
 /** Atlas keeps a still WebP that fits its 400 px token preset as it is, alpha included (ADR 0004). */
 export const BAKE_SIZE = 400;
@@ -49,7 +49,9 @@ async function frameAt(design: RingDesign & { url: string }, frame: Frame, ringS
 /** The ring drawn at the ring share on the canvas, untinted. */
 async function ringAt(design: RingDesign, ringShare: number): Promise<Ring> {
   if (!design.url) return plainBand(BAKE_SIZE, ringShare);
-  return { pixels: await frameAt(design, design.shape.frame, ringShare), inner: design.shape.inner };
+  const pixels = await frameAt(design, ringBox(design.shape), ringShare);
+  // two pixels under the ring: no see-through seam along its soft inner edge
+  return { pixels, inner: design.shape.inner, opening: ringOpening(pixels, 2) };
 }
 
 /** The background as the bake takes it: a picture covering the ring's circle, the ring's own, or the colour. */
@@ -74,7 +76,7 @@ export async function bakeSteps(look: Look, withLayer = true): Promise<{ baked: 
   const ring = await ringAt(look.ring, look.ringShare);
   const layers = { subject: baked, mask: typeof look.mask === 'string' ? maskPixels(look.mask, BAKE_SIZE) : look.mask, ringShare: look.ringShare, ringColour: look.ringColour };
   // the same bake with a see-through ring and no background leaves only what the subject gives
-  const clearRing = { pixels: { width: BAKE_SIZE, height: BAKE_SIZE, data: new Uint8ClampedArray(BAKE_SIZE * BAKE_SIZE * 4) }, inner: ring.inner };
+  const clearRing = { ...ring, pixels: { width: BAKE_SIZE, height: BAKE_SIZE, data: new Uint8ClampedArray(BAKE_SIZE * BAKE_SIZE * 4) } };
   if (withLayer) layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }));
   baked.data.set(bakePixels({ ...layers, ring, background: await backgroundAt(look) }));
   return { baked, layer };

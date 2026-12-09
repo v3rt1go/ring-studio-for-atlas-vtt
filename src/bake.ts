@@ -23,6 +23,8 @@ export interface Ring {
   pixels: Rgba;
   /** Inside it the subject is drawn below the ring; where the ring is see-through there, the subject shows. */
   inner: number;
+  /** The ring's own opening where it has a closed one, 1 for each pixel of it (`ringOpening`): the subject and the background fill it too, where it is no circle about the centre. */
+  opening?: Uint8Array | null;
 }
 
 /** The plain band's inner edge as a share of its outer radius. */
@@ -60,14 +62,15 @@ export function bakePixels({ subject, mask, ring, ringShare, ringColour, backgro
     for (let x = 0; x < size; x++) {
       const i = y * size + x;
       const r = Math.hypot(x + 0.5 - centre, y + 0.5 - centre);
-      const insideRing = cover(r, inner);
+      const open = ring.opening?.[i] ?? 0;
+      const insideRing = Math.max(cover(r, inner), open);
       const popOut = mask[i] / 255;
       const s = subject.data.subarray(i * 4, i * 4 + 4);
       const g = ring.pixels.data.subarray(i * 4, i * 4 + 4);
       const sa = s[3] / 255;
       px.fill(0);
       // the background tucks under the ring, halfway into the band
-      const tuck = cover(r, (inner + outer) / 2);
+      const tuck = Math.max(cover(r, (inner + outer) / 2), open);
       if (back) over(px, back[0], back[1], back[2], tuck);
       if (backImage) over(px, backImage[i * 4], backImage[i * 4 + 1], backImage[i * 4 + 2], (backImage[i * 4 + 3] / 255) * tuck);
       over(px, s[0], s[1], s[2], sa * insideRing * (1 - popOut));

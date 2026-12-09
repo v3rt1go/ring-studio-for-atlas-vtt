@@ -51,6 +51,17 @@ test('no seam where the mask\'s edge crosses the inside of the ring', () => {
   assert.deepEqual(at(image, 30, 49), [128, 127, 0, 255]);
 });
 
+test('a ring\'s own opening is filled where it reaches past the inner circle, by the subject and the background', () => {
+  // a see-through ring image: only the opening says where the subject may be
+  const opening = new Uint8Array(SIZE * SIZE);
+  for (let y = 10; y < 90; y++) opening.fill(1, y * SIZE + 10, y * SIZE + 90); // a square, its corners past the inner circle
+  const ring = { pixels: flat([0, 0, 0, 0]), inner: 0.5, opening };
+  const layers = { mask: maskPixels('none', SIZE), ring, ringShare: 0.8, ringColour: '#0000ff' };
+  assert.deepEqual(at(bakePixels({ ...layers, subject: flat([255, 0, 0, 255]), background: null }), 12, 12), RED);
+  assert.deepEqual(at(bakePixels({ ...layers, subject: flat([255, 0, 0, 255]), background: null }), 5, 5), CLEAR);
+  assert.deepEqual(at(bakePixels({ ...layers, subject: flat([0, 0, 0, 0]), background: '#00ff00' }), 12, 12), [0, 255, 0, 255]);
+});
+
 test('the ring image is tinted with the ring colour, as Atlas tints its ring', () => {
   const grey = { pixels: flat([128, 128, 128, 255]), inner: 0.5 }; // a ring image opaque over the whole canvas
   const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: grey, ringShare: 0.8, ringColour: '#ff8000', background: null });

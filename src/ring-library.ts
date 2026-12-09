@@ -66,7 +66,7 @@ async function shapeOf(app: App, file: TFile, footprint: number): Promise<RingSh
   const pixels = await pixelsOf(new Blob([await app.vault.readBinary(file)]));
   const edges = ringEdges(pixels);
   if (!edges) return null;
-  const generated = ringJson(edges, pixels.width, pixels.height);
+  const generated = ringJson(edges);
   await app.vault.create(path, JSON.stringify(generated, null, 2));
   return ringShape(generated);
 }
