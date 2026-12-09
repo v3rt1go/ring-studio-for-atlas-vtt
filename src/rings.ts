@@ -61,17 +61,99 @@ export function ringShape(json: unknown, footprint?: number): RingShape | null {
   return { frame: best.frame, outer, inner: INNER / outer, ...(isRecord(background) && isFrame(background.frame) && { background: background.frame }) };
 }
 
-/** A ring's edges in an image, in pixels from its centre. */
-export interface RingEdges {
-  inner: number;
-  outer: number;
+/** The square of its image a ring is drawn from: its frame, grown to the ring's outer edge where that reaches past it. */
+export function ringBox({ frame, outer }: RingShape): Frame {
+  const grow = Math.max(1, outer);
+  return { x: frame.x - (frame.w * (grow - 1)) / 2, y: frame.y - (frame.h * (grow - 1)) / 2, w: frame.w * grow, h: frame.h * grow };
 }
 
 /**
- * The ring in an image, from its transparency: the outermost band of the circles about the centre that are mostly
- * opaque. Null where there is none, or where it is opaque to the centre: a disk, not a ring.
+ * A ring's opening, from its transparency: the see-through pixels joined to the image's centre, 1 for each, grown
+ * `tuck` pixels to reach under the ring. Null where the centre is opaque or the opening runs to the image's edge: no
+ * ring closes round it.
  */
-export function ringEdges({ width, height, data }: Rgba): RingEdges | null {
+export function ringOpening({ width, height, data }: Rgba, tuck = 0): Uint8Array | null {
+  let open = new Uint8Array(width * height);
+  // shortcut: four bytes a pixel of the image, 64 MB for a 4096 px ring; a scanline fill if rings get bigger
+  const stack = new Int32Array(width * height);
+  let top = 0;
+  const visit = (i: number): void => {
+    if (open[i] || data[i * 4 + 3] >= 128) return;
+    open[i] = 1;
+    stack[top++] = i;
+  };
+  visit((height >> 1) * width + (width >> 1));
+  if (!top) return null;
+  while (top) {
+    const i = stack[--top];
+    const x = i % width;
+    if (x === 0 || x === width - 1 || i < width || i >= width * (height - 1)) return null;
+    visit(i - 1);
+    visit(i + 1);
+    visit(i - width);
+    visit(i + width);
+  }
+  for (let step = 0; step < tuck; step++) {
+    const grown = open.slice();
+    for (let y = 1; y < height - 1; y++) {
+      for (let i = y * width + 1; i < (y + 1) * width - 1; i++) grown[i] = open[i] | open[i - 1] | open[i + 1] | open[i - width] | open[i + width];
+    }
+    open = grown;
+  }
+  return open;
+}
+
+/** A ring in an image, in pixels: its opening's centre, and its edges from there. */
+export interface RingEdges {
+  x: number;
+  y: number;
+  /** The largest circle about the centre that the ring's art stays out of. */
+  inner: number;
+  /** How far the art reaches from the centre, sideways or up and down: the half width of the square that holds it all. */
+  outer: number;
+}
+
+/** Art fainter than this (a glow's far end) may be cut by the canvas' edge. */
+const VISIBLE = 32;
+
+/**
+ * The ring in an image, from its transparency (docs/design.md, "Rings"): centred on its opening, which need not be the
+ * image's centre nor a circle; where no ring closes round the centre (a wreath open at the top), the circles about
+ * the image's centre that are mostly opaque. Its outer edge is as far as its art reaches, so wings and spikes fit. Null
+ * where there is no ring, or it is opaque to the centre: a disk.
+ */
+export function ringEdges(pixels: Rgba): RingEdges | null {
+  const { width, height, data } = pixels;
+  const open = ringOpening(pixels);
+  let [x, y, inner] = [width / 2, height / 2, 0];
+  if (open) {
+    let [left, right, top, bottom] = [width, 0, height, 0];
+    for (let i = 0; i < open.length; i++) {
+      if (!open[i]) continue;
+      left = Math.min(left, i % width);
+      right = Math.max(right, i % width);
+      top = Math.min(top, Math.floor(i / width));
+      bottom = Math.max(bottom, Math.floor(i / width));
+    }
+    [x, y, inner] = [(left + right + 1) / 2, (top + bottom + 1) / 2, Infinity];
+    // art over the middle of the opening's box: the image's centre is in the opening, so the ring has an inside there
+    if (!open[Math.floor(y) * width + Math.floor(x)]) [x, y] = [width / 2, height / 2];
+  } else {
+    const band = opaqueBand(pixels);
+    if (!band) return null;
+    inner = band;
+  }
+  let outer = 0;
+  for (let i = 0; i < width * height; i++) {
+    const [dx, dy] = [(i % width) + 0.5 - x, Math.floor(i / width) + 0.5 - y];
+    if (open && !open[i]) inner = Math.min(inner, Math.hypot(dx, dy));
+    if (data[i * 4 + 3] >= VISIBLE) outer = Math.max(outer, Math.abs(dx) + 0.5, Math.abs(dy) + 0.5);
+  }
+  return outer > inner ? { x, y, inner, outer } : null;
+}
+
+/** The inner edge of the outermost band of circles about the image's centre that are mostly opaque; null where there is none, or it has no inside. */
+function opaqueBand({ width, height, data }: Rgba): number | null {
   const radius = Math.floor(Math.min(width, height) / 2);
   const alpha = new Float64Array(radius);
   const count = new Float64Array(radius);
@@ -84,24 +166,22 @@ export function ringEdges({ width, height, data }: Rgba): RingEdges | null {
     }
   }
   const opaque = (r: number): boolean => count[r] > 0 && alpha[r] / count[r] >= 128;
-  let outer = radius - 1;
-  while (outer >= 0 && !opaque(outer)) outer--;
-  if (outer < 0) return null;
-  let inner = outer;
+  let inner = radius - 1;
+  while (inner >= 0 && !opaque(inner)) inner--;
   while (inner > 0 && opaque(inner - 1)) inner--;
-  return inner === 0 ? null : { inner, outer: outer + 1 };
+  return inner > 0 ? inner : null;
 }
 
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
 /** A ring file in Foundry's layout, with only the fields Ring Studio reads, for a ring with these edges. */
-export function ringJson({ inner, outer }: RingEdges, width: number, height: number): object {
+export function ringJson({ x, y, inner, outer }: RingEdges): object {
   const half = inner / INNER;
   const thickness = (outer - inner) / half;
   return {
     frames: {
       ring: {
-        frame: { x: round(width / 2 - half), y: round(height / 2 - half), w: round(half * 2), h: round(half * 2) },
+        frame: { x: round(x - half), y: round(y - half), w: round(half * 2), h: round(half * 2) },
         ringThickness: round(thickness),
       },
     },

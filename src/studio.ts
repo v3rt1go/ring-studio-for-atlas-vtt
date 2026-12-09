@@ -8,7 +8,7 @@ import { MaskEditor, type CustomMask } from './mask-editor.ts';
 import { lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
 import type { RecipeLook } from './recipes.ts';
 import { RINGS, type RingDesign } from './ring-library.ts';
-import { recentRings } from './rings.ts';
+import { recentRings, ringBox } from './rings.ts';
 
 // The size a 1 × 1 token is drawn at on a map, about
 const MAP_SIZE = 70;
@@ -162,7 +162,7 @@ function asked(app: App, title: string, text: string, yes: string): Promise<bool
   });
 }
 
-/** A ring's thumbnail: its frame only, since a ring set holds all its sizes in one image; a badge on a ring with its own background. */
+/** A ring's thumbnail: its frame only (`ringBox`), since a ring set holds all its sizes in one image; a badge on a ring with its own background. */
 function ringPicture(design: RingDesign, size: number): HTMLElement {
   const picture = createDiv({ cls: 'ring-studio__ring-picture' });
   if (!design.url) {
@@ -170,11 +170,11 @@ function ringPicture(design: RingDesign, size: number): HTMLElement {
     return picture;
   }
   const canvas = picture.createEl('canvas', { attr: { width: size, height: size, 'aria-hidden': 'true' } });
-  const { frame, background } = design.shape;
+  const frame = ringBox(design.shape);
   const image = new Image();
   image.onload = () => canvas.getContext('2d')?.drawImage(image, frame.x, frame.y, frame.w, frame.h, 0, 0, size, size);
   image.src = design.url;
-  if (background) picture.createDiv({ cls: 'ring-studio__ring-badge', attr: { title: 'Brings its own background' } });
+  if (design.shape.background) picture.createDiv({ cls: 'ring-studio__ring-badge', attr: { title: 'Brings its own background' } });
   return picture;
 }
 

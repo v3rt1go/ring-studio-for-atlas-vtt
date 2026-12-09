@@ -75,7 +75,7 @@ What baking costs:
 On a 400 × 400 canvas, ring centred, ring outer diameter `ring share × 400`, ring inner radius from the ring's definition:
 
 1. **Background**: a colour, an image, or nothing (the map shows through), clipped to a circle a little larger than the ring's inner edge, so it tucks under the ring.
-2. **Subject, inside**: the subject at its zoom and offset, clipped to the ring's inner circle.
+2. **Subject, inside**: the subject at its zoom and offset, clipped to the ring's inner circle and to the ring's own opening where it has a closed one (below); the background fills that opening too.
 3. **Ring**: the ring image at the ring share; a colourable ring is tinted with the chosen colour.
 4. **Subject, popping out**: the same subject again, clipped to the pop-out mask and to the canvas.
 
@@ -90,9 +90,9 @@ Shipped in git, and nothing else:
 
 Every other ring comes from the user's vault: the Studio lists the ring images in `<Ring Studio folder>/Rings/`. The README shows how to add one, a Foundry ring set included (SETT's rings are licensed "only for use of this module", and Foundry's own rings are Foundry's, so neither ships).
 
-A ring image's `.json` sits beside it (`gold.webp` → `gold.json`), in the layout Foundry ring sets use (a sprite sheet `frames` map with a `*-ring` frame, `ringThickness`, `config.defaultColorBand`), written by us with only the fields we read, so one file serves both. From a Foundry ring set we take the `*-ring` frame drawn for the token's size (its `gridTarget`, the footprint in cells: Atlas' tiny, small, medium, large, huge, gargantuan as 0.5, 1, 1, 2, 3, 4; the nearest, the larger frame on a tie; the size read from the card's size menu, Medium where unread) and the `*-ring-bkg` frame of the same name, the ring set's background, drawn at the ring frame's scale and centre. A ring image with no `.json` gets one: Ring Studio finds the ring's edges from the image's transparency (the outermost band of mostly opaque circles about the centre) and writes them. A user corrects a wrong detection by editing the numbers.
+A ring image's `.json` sits beside it (`gold.webp` → `gold.json`), in the layout Foundry ring sets use (a sprite sheet `frames` map with a `*-ring` frame, `ringThickness`, `config.defaultColorBand`), written by us with only the fields we read, so one file serves both. From a Foundry ring set we take the `*-ring` frame drawn for the token's size (its `gridTarget`, the footprint in cells: Atlas' tiny, small, medium, large, huge, gargantuan as 0.5, 1, 1, 2, 3, 4; the nearest, the larger frame on a tie; the size read from the card's size menu, Medium where unread) and the `*-ring-bkg` frame of the same name, the ring set's background, drawn at the ring frame's scale and centre. A ring image with no `.json` gets one: Ring Studio finds the ring from the image's transparency and writes it ("Frames that are no plain ring", below). A user corrects a wrong detection by editing the numbers.
 
-How the numbers map, measured on three SETT rings: a frame puts the ring's inner edge ⅔ of its half width out from its centre (measured 0.664 to 0.676), and its outer edge `ringThickness` further (in half widths; within 0.02 of it). `defaultColorBand` is only where Foundry tints and isn't read. The file Ring Studio writes has one frame, `ring`, centred on the image, its half width 1.5 × the inner edge (so it may reach past the image), and `defaultColorBand` set to the ring. Limit: a ring thicker than half its inner radius is cut at that frame.
+How the numbers map, measured on three SETT rings: a frame puts the ring's inner edge ⅔ of its half width out from its centre (measured 0.664 to 0.676), and its outer edge `ringThickness` further (in half widths; within 0.02 of it). `defaultColorBand` is only where Foundry tints and isn't read. The file Ring Studio writes has one frame, `ring`, centred on the ring's opening, its half width 1.5 × the inner edge (so it may reach past the image), and `defaultColorBand` set to the ring. A ring whose art reaches past that frame (`outer` over 1) is drawn from the frame grown to its outer edge (`ringBox`); a Foundry ring stays inside its frame, so its neighbours on the sheet stay out.
 
 For testing only, Foundry ring sets (SETT, commit `44ba169`) go into the test vault's `Rings/` folder, never into git.
 
@@ -148,7 +148,7 @@ The plugin's one setting: the folder in the vault for rings and recipes, any fol
 | `src/bake.ts` | The four layers on a canvas, to a WebP `Blob`; pure apart from the canvas |
 | `src/masks.ts` | Presets as cut lines; a line mask; brush strokes on mask pixels (pure) |
 | `src/mask-editor.ts` | The Studio's mask editor: Line and Brush tools, keys, undo |
-| `src/rings.ts` | Reading and writing the ring `.json`; edge detection; the recent list, what an upload is, a free name (pure) |
+| `src/rings.ts` | Reading and writing the ring `.json`; a ring's opening and edges from its transparency; the recent list, what an upload is, a free name (pure) |
 | `src/ring-library.ts` | Atlas ring, plain band, vault rings (`<Ring Studio folder>/Rings/`, their `.json` written when missing); Upload ring… |
 | `src/background.ts` | Whether a subject has transparency |
 | `src/studio.ts` | The Ring Studio window |
@@ -156,7 +156,19 @@ The plugin's one setting: the folder in the vault for rings and recipes, any fol
 
 Settings: the Ring Studio folder (`folder`). Also saved: `recentRings`, shown nowhere in the settings.
 
-Tests: `bake` and `masks` on a small canvas (a pixel above the ring in a top mask is the subject's, below it the ring's), the line mask from position, angle and softness, brush strokes (paint, erase, soft edge), the recipe round trip with a custom mask and an older top-left recipe, ring `.json` read on a Foundry fixture (ring and background frames) and the edge detection on a drawn ring, a background image under the ring, the recipe round trip, the recent list (dedupe, newest first, three, gone rings dropped), upload classification (set, ring, sprite sheet without `.json`) and the free name on a clash. Checked in Obsidian with stock Atlas 0.22.1 (`CLAUDE.md`, "Checking a change in Obsidian"): edit a placed token, bake it, see it on the map with no second ring, in the player window and after a reload.
+Tests: `bake` and `masks` on a small canvas (a pixel above the ring in a top mask is the subject's, below it the ring's), the line mask from position, angle and softness, brush strokes (paint, erase, soft edge), the recipe round trip with a custom mask and an older top-left recipe, ring `.json` read on a Foundry fixture (ring and background frames), the edge detection on a drawn ring and on a frame with a pendant round an opening off the image's centre, a ring's opening (closed, grown, open), an opening past the inner circle filled in the bake, a background image under the ring, the recipe round trip, the recent list (dedupe, newest first, three, gone rings dropped), upload classification (set, ring, sprite sheet without `.json`) and the free name on a clash. Checked in Obsidian with stock Atlas 0.22.1 (`CLAUDE.md`, "Checking a change in Obsidian"): edit a placed token, bake it, see it on the map with no second ring, in the player window and after a reload.
+
+## Frames that are no plain ring (2026-12-10, after 0.4.0)
+
+Reported with a frame of wings, a skull and a pendant round an opening above the image's centre: its top and bottom were cut off. The detection took the image's centre for the ring's and the outermost band of mostly opaque circles for the ring, and only the Foundry frame (1.5 × the inner edge) was drawn. Now, for a ring image without a `.json` (`ringEdges`):
+
+- **Opening**: the see-through pixels (alpha under 128) joined to the image's centre, where they don't run to the image's edge (`ringOpening`, a flood fill). Its box's centre is the ring's centre, so the subject and the token's place on the map are the opening's; the inner edge is the largest circle about it that the art stays out of.
+- **Outer edge**: as far as visible art (alpha 32 and up) reaches from that centre sideways or up and down, so the whole frame fits the canvas at ring share 1. Ring share is then the frame's share of the canvas, and a frame with long wings leaves a smaller opening: the user raises ring share.
+- **No closed opening** (a wreath open at the top): the old band of circles about the image's centre gives the inner edge.
+
+In the bake, every ring image's opening is found again on the canvas (grown two pixels under the ring) and the subject and background fill it as well as the inner circle, so an opening that is no circle about the centre is filled to its edge and art that reaches in (the skull's beak) stays in front. A ring with no closed opening bakes by its circle as before. Checked in Obsidian, old bake against new, at ring shares 0.6, 0.8 and 1: the plain band and the example ring set bake the same pixels, the Atlas ring within 2 levels on 30 pixels; the three sample rings lose a see-through gap of about 3 px between the subject and the band, which their measured inner circle left.
+
+Not done: a `.json` written by 0.4.0 or earlier is kept (the user may have corrected it), so such a ring is measured again only once its `.json` is deleted; the README says so. The mask editor still shows the inner and outer circles, not the ring's art.
 
 ## 0.4.0 (released 2026-12-08)
 
