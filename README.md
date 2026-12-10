@@ -17,7 +17,7 @@ Ring Studio is a community plugin. It is not made, endorsed or supported by Atla
 ## Requirements
 
 - Obsidian desktop 1.13.0 or later (Windows, macOS or Linux). Mobile is not supported.
-- Atlas VTT. Tested with Atlas 0.22.1. Ring Studio reaches into parts of Atlas that have no official API, so a new Atlas release can break it until Ring Studio is updated.
+- Atlas VTT. Tested with Atlas 0.23.0. Ring Studio reaches into parts of Atlas that have no official API, so a new Atlas release can break it until Ring Studio is updated.
 
 ## Install
 
