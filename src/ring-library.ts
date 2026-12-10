@@ -4,6 +4,7 @@
 import { requestUrl, type App, type TFile } from 'obsidian';
 import atlasRing from './atlas-ring.webp';
 import { madeFolder } from './recipes.ts';
+import { filesIn } from './vault.ts';
 import { foundryFootprint, freeName, ringEdges, ringJson, ringShape, uploadKind, type RingShape } from './rings.ts';
 
 export type RingDesign =
@@ -25,7 +26,7 @@ const SAMPLES_URL = 'https://raw.githubusercontent.com/v3rt1go/ring-studio-for-a
 
 /** Every ring image in `<Ring Studio folder>/Rings/`, by vault path; nothing read. */
 export function vaultRingFiles(app: App, studioFolder: string): TFile[] {
-  return app.vault.getFiles().filter((file) => file.path.startsWith(`${studioFolder}/Rings/`) && RING_IMAGES.has(file.extension));
+  return filesIn(app, `${studioFolder}/Rings`).filter((file) => RING_IMAGES.has(file.extension));
 }
 
 /**

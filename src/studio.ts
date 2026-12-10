@@ -9,6 +9,7 @@ import { lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset }
 import type { RecipeLook } from './recipes.ts';
 import { RINGS, type RingDesign } from './ring-library.ts';
 import { recentRings, ringBox } from './rings.ts';
+import { filesIn } from './vault.ts';
 
 // The size a 1 × 1 token is drawn at on a map, about
 const MAP_SIZE = 70;
@@ -43,6 +44,7 @@ function fileButtons(setting: Setting, upload: string, onUpload: () => void, vau
 /** A button's icon before its text. */
 function labelled(button: ButtonComponent, icon: string, text: string): ButtonComponent {
   button.buttonEl.empty();
+  button.buttonEl.addClass('ring-studio__labelled');
   setIcon(button.buttonEl.createSpan({ cls: 'ring-studio__icon' }), icon);
   button.buttonEl.createSpan({ text });
   return button;
@@ -95,6 +97,7 @@ function numberSlider(setting: Setting, min: number, max: number, value: number,
   });
   // the box after the slider
   setting.controlEl.appendChild(box);
+  setting.controlEl.addClass('ring-studio__number-control');
   return set;
 }
 
@@ -150,13 +153,13 @@ function maskPng(mask: Uint8Array): Promise<Blob> {
 function asked(app: App, title: string, text: string, yes: string): Promise<boolean> {
   return new Promise((resolve) => {
     const modal = new Modal(app);
-    modal.modalEl.addClass('ring-studio-over');
+    modal.containerEl.addClass('ring-studio-over');
     let agreed = false;
     modal.setTitle(title);
     modal.contentEl.createEl('p', { text });
     new Setting(modal.contentEl)
       .addButton((button) => button.setButtonText('Cancel').onClick(() => modal.close()))
-      .addButton((button) => button.setButtonText(yes).setWarning().onClick(() => { agreed = true; modal.close(); }));
+      .addButton((button) => button.setButtonText(yes).setDestructive().onClick(() => { agreed = true; modal.close(); }));
     modal.onClose = () => resolve(agreed);
     modal.open();
   });
@@ -184,7 +187,7 @@ const ringLabel = (design: RingDesign): string => (design.url && design.shape.ba
 class VaultRingPicker extends FuzzySuggestModal<RingDesign> {
   constructor(app: App, private readonly rings: readonly RingDesign[], private readonly chosen: (ring: RingDesign) => void) {
     super(app);
-    this.modalEl.addClass('ring-studio-over');
+    this.containerEl.addClass('ring-studio-over');
     this.setPlaceholder('Choose a ring of the Rings folder');
   }
 
@@ -207,18 +210,17 @@ class VaultRingPicker extends FuzzySuggestModal<RingDesign> {
   }
 }
 
-/** Picks an image or a video of the vault, or of one folder of it, each with a small picture, over the Ring Studio. */
+/** Picks an image or a video of one Ring Studio folder, each with a small picture, over the Ring Studio. */
 class VaultImagePicker extends FuzzySuggestModal<TFile> {
-  constructor(app: App, private readonly chosen: (file: TFile) => void, placeholder = 'Choose a vault image for the subject', private readonly folder?: string) {
+  constructor(app: App, private readonly chosen: (file: TFile) => void, placeholder: string, private readonly folder: string) {
     super(app);
-    this.modalEl.addClass('ring-studio-over');
+    this.containerEl.addClass('ring-studio-over');
     this.setPlaceholder(placeholder);
-    if (folder) this.emptyStateText = `No images in ${folder} yet. Close this and choose Upload.`;
+    this.emptyStateText = `No images in ${folder} yet. Close this and choose Upload.`;
   }
 
   getItems(): TFile[] {
-    return this.app.vault.getFiles().filter((file) => LAYER_EXTENSIONS.has(file.extension.toLowerCase())
-      && (!this.folder || file.path.startsWith(`${this.folder}/`)));
+    return filesIn(this.app, this.folder).filter((file) => LAYER_EXTENSIONS.has(file.extension.toLowerCase()));
   }
 
   renderSuggestion(match: FuzzyMatch<TFile>, el: HTMLElement): void {
@@ -231,7 +233,7 @@ class VaultImagePicker extends FuzzySuggestModal<TFile> {
   }
 
   getItemText(file: TFile): string {
-    return this.folder ? file.path.slice(this.folder.length + 1) : file.path;
+    return file.path.slice(this.folder.length + 1);
   }
 
   onChooseItem(file: TFile): void {
@@ -239,20 +241,19 @@ class VaultImagePicker extends FuzzySuggestModal<TFile> {
   }
 }
 
-/** The open Studio, kept until the Esc that closed it has passed. */
-let shown: RingStudio | null = null;
-
 /**
  * Esc while the Studio is open is the Studio's alone. Obsidian's modal handles it first (`onEscapeKey`); Atlas' creator
  * below listens on the window too and would close, leaving the Studio nothing to apply to. Registered when the plugin
  * starts, so it runs after Obsidian's listener and before any creator's, which each creator adds when it opens.
  */
 export function holdEscape(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && shown) event.stopImmediatePropagation();
+  if (event.key === 'Escape' && RingStudio.shown) event.stopImmediatePropagation();
 }
 
 /** The Ring Studio: sets up a dynamic token from the card's image, or from its recipe, and bakes it. */
 export class RingStudio extends Modal {
+  /** The open Studio, kept until the Esc that closed it has passed. */
+  static shown: RingStudio | null = null;
   private readonly look: Look;
   private subject: Subject;
   /** Whether the subject as baked has a transparent background; worked out when first asked. */
@@ -305,10 +306,10 @@ export class RingStudio extends Modal {
     private readonly keepRecent: (recent: string[]) => void,
     /** Upload ring…: copies the files chosen into the Rings folder; the ring, if one was found, and what was found. */
     private readonly upload: (files: File[]) => Promise<{ ring: RingDesign | null; message: string }>,
-    /** Upload for a background: copies the image into the backgrounds folder; its vault path. */
-    private readonly uploadBackground: (file: File) => Promise<string>,
-    /** The background images Vault offers. */
-    private readonly backgroundFolder: string,
+    /** Upload for a subject or a background: copies the image into that folder; its vault path. */
+    private readonly uploadLayer: (file: File, folder: string) => Promise<string>,
+    /** The Ring Studio folder: its Subjects and Backgrounds are what Vault offers and where Upload puts an image. */
+    private readonly studioFolder: string,
     /** Hands the baked token (a WebP, or a WebM when animated) to the creator, with what made it; false when the creator didn't take it. */
     private readonly apply: (token: Blob, look: RecipeLook, subject: Blob, mask: Blob | null) => Promise<boolean>,
     /** The card's name, which a download is named after. */
@@ -337,7 +338,8 @@ export class RingStudio extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     this.modalEl.addClass(...NATIVE_MODAL_CLASSES, 'ring-studio');
-    shown = this;
+    this.containerEl.addClass('ring-studio-container');
+    RingStudio.shown = this;
     this.setTitle('Ring Studio');
     const previews = contentEl.createDiv({ cls: 'ring-studio__previews' });
     this.large = previews.createEl('canvas', {
@@ -460,18 +462,25 @@ export class RingStudio extends Modal {
     this.playing = false;
   }
 
-  /** The subject's image: "Choose another image…" from the computer or the vault. */
+  /** The subject's image: "Choose another image…" from the computer (kept in the Subjects folder) or from that folder. */
   private addSubjectSource(el: HTMLElement): void {
+    const folder = `${this.studioFolder}/Subjects`;
     const input = el.createEl('input', { attr: { type: 'file', accept: 'image/*,video/webm,video/mp4,.webm,.mp4', hidden: '' } });
-    input.addEventListener('change', () => {
+    input.addEventListener('change', () => void (async () => {
       const file = input.files?.[0];
       input.value = '';
-      if (file) void this.setSubject(file);
-    });
+      if (!file) return;
+      try {
+        await this.uploadLayer(file, folder);
+      } catch (error) {
+        return void new Notice(`Ring Studio: could not add the subject: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      await this.setSubject(file);
+    })());
     const subject = new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.');
-    fileButtons(subject, 'Upload an image or a video', () => input.click(), 'Choose an image or a video from the vault', () => new VaultImagePicker(this.app, (file) => {
+    fileButtons(subject, 'Upload an image or a video into the Subjects folder', () => input.click(), 'Choose an image or a video from the Subjects folder', () => new VaultImagePicker(this.app, (file) => {
       void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: mimeOf(file.extension) })));
-    }).open());
+    }, 'Choose a subject', folder).open());
   }
 
   private async setSubject(file: Blob): Promise<void> {
@@ -510,7 +519,7 @@ export class RingStudio extends Modal {
       this.draw();
     };
     const input = el.createEl('input', { attr: { type: 'file', multiple: '', accept: '.png,.webp,.json,image/png,image/webp,application/json', hidden: '' } });
-    input.addEventListener('change', async () => {
+    input.addEventListener('change', () => void (async () => {
       const files = [...(input.files ?? [])];
       input.value = '';
       if (!files.length) return;
@@ -524,7 +533,7 @@ export class RingStudio extends Modal {
       } catch (error) {
         found.setText(`Could not add the ring: ${error instanceof Error ? error.message : String(error)}`);
       }
-    });
+    })());
     fileButtons(ring, 'Upload a ring: one image, or a ring set (its image and its .json)', () => input.click(), 'Choose a ring from the vault', () => new VaultRingPicker(this.app, this.vaultRings, (design) => {
       this.remember(design);
       choose(design);
@@ -562,17 +571,17 @@ export class RingStudio extends Modal {
       });
     });
     const backgroundInput = el.createEl('input', { attr: { type: 'file', accept: 'image/*,video/webm,video/mp4,.webm,.mp4', hidden: '' } });
-    backgroundInput.addEventListener('change', async () => {
+    backgroundInput.addEventListener('change', () => void (async () => {
       const file = backgroundInput.files?.[0];
       backgroundInput.value = '';
       if (!file) return;
       try {
-        this.backgroundPath = await this.uploadBackground(file);
+        this.backgroundPath = await this.uploadLayer(file, `${this.studioFolder}/Backgrounds`);
         this.setBackgroundImage(true);
       } catch (error) {
         new Notice(`Ring Studio: could not add the background: ${error instanceof Error ? error.message : String(error)}`);
       }
-    });
+    })());
     fileButtons(background, 'Upload a background image or video', () => backgroundInput.click(), 'Choose a background from the vault', () => this.chooseBackground());
     imageButtons = [...background.controlEl.querySelectorAll('button')];
     show(mode);
@@ -593,7 +602,7 @@ export class RingStudio extends Modal {
     new VaultImagePicker(this.app, (file) => {
       this.backgroundPath = file.path;
       this.setBackgroundImage(true);
-    }, 'Choose a background', this.backgroundFolder).open();
+    }, 'Choose a background', `${this.studioFolder}/Backgrounds`).open();
   }
 
   private setBackgroundImage(on: boolean): void {
@@ -772,7 +781,7 @@ export class RingStudio extends Modal {
 
   onClose(): void {
     // after the key that closed it: Esc is still on its way to the creator's listener
-    window.setTimeout(() => { if (shown === this) shown = null; });
+    window.setTimeout(() => { if (RingStudio.shown === this) RingStudio.shown = null; });
     this.editor?.destroy();
     this.contentEl.empty();
     this.subject.frames.close();

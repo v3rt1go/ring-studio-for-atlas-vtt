@@ -16,7 +16,7 @@ Ring Studio is a community plugin. It is not made, endorsed or supported by Atla
 
 ## Requirements
 
-- Obsidian desktop (Windows, macOS or Linux). Mobile is not supported.
+- Obsidian desktop 1.13.0 or later (Windows, macOS or Linux). Mobile is not supported.
 - Atlas VTT. Tested with Atlas 0.22.1. Ring Studio reaches into parts of Atlas that have no official API, so a new Atlas release can break it until Ring Studio is updated.
 
 ## Install
@@ -48,7 +48,7 @@ Open *Settings*, then **Ring Studio for Atlas VTT** under *Community plugins* in
 ![Ring Studio's settings](docs/img/settings.png)
 
 
-- **Folder**: the vault folder for `Rings/`, `Backgrounds/` and `Recipes/`, `Ring Studio` by default. Changing it moves nothing: move the old folder yourself.
+- **Folder**: the vault folder for `Rings/`, `Subjects/`, `Backgrounds/` and `Recipes/`, `Ring Studio` by default. Changing it moves nothing: move the old folder yourself.
 - **Sample rings → Download**: adds the three ready-made rings to the Rings folder. Rings already there are kept.
 - **New tokens**: where the Studio starts on a token it hasn't baked before.
   - **Ring**: the Atlas ring, the plain band, or any ring in the Rings folder.
@@ -72,7 +72,7 @@ Placed tokens that use the image get the new picture, and Ring Studio switches t
 
 ### Subject
 
-The subject starts as the card's image. **Upload** picks a file from your computer, and **Vault** an image or video from the vault, with a preview of each.
+The subject starts as the card's image. **Upload** copies an image or video from your computer into `Ring Studio/Subjects`, and **Vault** lists the images and videos in that folder, with a preview of each.
 
 **For best results, choose art with a transparent background.** Ring Studio doesn't remove backgrounds: cut the art out in another tool first, then choose the result. A PNG is fine: the token is saved as an optimised 400 × 400 WebP.
 
@@ -233,14 +233,19 @@ Ring sets made for Foundry VTT are built the same way, so many work as they are.
 In your vault, under the Ring Studio folder (`Ring Studio` unless you change it in the plugin's settings; changing it moves nothing, so move the old folder yourself):
 
 - `Rings/`: rings you upload and the `.json` files Ring Studio writes for them.
+- `Subjects/`: subject images you upload.
 - `Backgrounds/`: background images you upload.
 - `Recipes/`: a recipe (`.json`) for each baked token, the copy of its original art (`.subject.<ext>`), and a custom mask (`.mask.png`) if you painted one.
 
 Ring Studio also saves the token image you bake (through Atlas' own Create or Update) and switches off the Atlas ring of placed tokens in your `.atlasmap` files.
 
+## Files Ring Studio reads
+
+Ring Studio never lists your whole vault. It lists only the folders above, and Atlas' own `atlas-vtt/` folder, where Atlas keeps its maps, to switch off the Atlas ring of a baked token on closed maps. A map you moved outside `atlas-vtt/` is only updated while it is open; on a closed one, switch the token's ring off yourself.
+
 ## Network use
 
-Ring Studio works offline. It uses the network only when you click **Download** next to *Sample rings* in its settings: it then downloads the three sample rings from this repository on GitHub (`raw.githubusercontent.com`). It sends nothing about you or your vault anywhere.
+Ring Studio works offline. It uses the network only when you click **Download** next to *Sample rings* in its settings, which downloads the three sample rings from this repository on GitHub (`raw.githubusercontent.com`), and when a token's picture in Atlas' token creator is a web address, which it downloads from there to open it in the Studio. It sends nothing about you or your vault anywhere.
 
 ## Licence
 

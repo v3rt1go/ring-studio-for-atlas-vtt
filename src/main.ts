@@ -1,4 +1,4 @@
-import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef } from 'obsidian';
+import { normalizePath, Notice, Plugin, PluginSettingTab, requestUrl, setIcon, TFile, type App, type ButtonComponent, type EventRef, type SettingDefinitionItem } from 'obsidian';
 import { CREATOR_BUTTON } from './atlas/dom.ts';
 import { addToCreatorCards, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
@@ -69,45 +69,82 @@ class RingStudioSettingTab extends PluginSettingTab {
     super(plugin.app, plugin);
   }
 
-  display(): void {
-    const { containerEl: el, plugin } = this;
-    const { settings } = plugin;
-    const save = (): Promise<void> => plugin.saveData(settings);
-    el.empty();
-    new Setting(el).setHeading().setName('Ring Studio for Atlas VTT')
-      .setDesc('Bakes token images in Atlas VTT\'s Create token and Edit token: open them, then click Ring Studio on a token.');
-    new Setting(el).setName('Folder')
-      .setDesc('The vault folder for rings (Rings/), backgrounds (Backgrounds/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.')
-      .addText((text) => text.setPlaceholder(DEFAULT_FOLDER).setValue(settings.folder ?? '')
-        .onChange((value) => plugin.setFolder(value || DEFAULT_FOLDER)));
-    new Setting(el).setName('Sample rings')
-      .setDesc('Downloads three rings (Aged brass, Brushed silver, Forged steel) from this plugin\'s GitHub repository into the Rings folder. Rings already there are kept.')
-      .addButton((button) => button.setButtonText('Download').onClick(async () => {
-        button.setDisabled(true);
-        try {
-          const added = await downloadSampleRings(this.app, plugin.folder);
-          new Notice(added ? `Ring Studio: added ${added} sample ring${added === 1 ? '' : 's'}.` : 'Ring Studio: the sample rings are already there.');
-          this.display();
-        } catch (error) {
-          new Notice(`Ring Studio: could not download the sample rings: ${error instanceof Error ? error.message : String(error)}`);
-          button.setDisabled(false);
-        }
-      }));
-
-    new Setting(el).setHeading().setName('New tokens').setDesc("Where the Studio starts on a token it hasn't baked before. A token with a recipe opens as it was baked.");
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const { plugin } = this;
     const rings: Record<string, string> = Object.fromEntries(RINGS.map((ring) => [ring.id, ring.name]));
     for (const file of vaultRingFiles(this.app, plugin.folder).sort((a, b) => a.path.localeCompare(b.path))) rings[file.path] = file.basename;
-    new Setting(el).setName('Ring').setDesc('Rings in the Rings folder are listed too.')
-      .addDropdown((dropdown) => dropdown.addOptions(rings).setValue(settings.ring in rings ? settings.ring : RINGS[0].id)
-        .onChange((value) => { settings.ring = value; void save(); }));
-    new Setting(el).setName('Ring share').setDesc("The ring's width in the token image.")
-      .addSlider((slider) => slider.setLimits(0.6, 1, 0.01).setValue(settings.ringShare).setDynamicTooltip()
-        .onChange((value) => { settings.ringShare = value; void save(); }));
     const presets: Record<string, string> = { none: 'Off' };
     for (const preset of Object.keys(PRESET_LINES)) presets[preset] = preset[0].toUpperCase() + preset.slice(1);
-    new Setting(el).setName('Pop-out').setDesc('Where the subject pops out over the ring. Needs art with a transparent background.')
-      .addDropdown((dropdown) => dropdown.addOptions(presets).setValue(settings.popOut)
-        .onChange((value) => { settings.popOut = value as Settings['popOut']; void save(); }));
+    return [
+      {
+        // the first group has no heading, as Obsidian's guidelines ask
+        type: 'group',
+        items: [
+          {
+            name: 'Folder',
+            desc: 'The vault folder for rings (Rings/), subjects (Subjects/), backgrounds (Backgrounds/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.',
+            control: { type: 'folder', key: 'folder', placeholder: DEFAULT_FOLDER },
+          },
+          {
+            name: 'Sample rings',
+            desc: "Downloads three rings (Aged brass, Brushed silver, Forged steel) from this plugin's GitHub repository into the Rings folder. Rings already there are kept.",
+            render: (setting) => {
+              setting.addButton((button) => button.setButtonText('Download').onClick(() => void this.downloadSamples(button)));
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: 'New tokens',
+        items: [
+          {
+            name: 'Ring',
+            desc: "Where the Studio starts on a token it hasn't baked before; a token with a recipe opens as it was baked. Rings in the Rings folder are listed too.",
+            control: { type: 'dropdown', key: 'ring', options: rings, defaultValue: RINGS[0].id },
+          },
+          {
+            name: 'Ring share',
+            desc: "The ring's width in the token image.",
+            control: { type: 'slider', key: 'ringShare', min: 0.6, max: 1, step: 0.01, displayFormat: (value) => value.toFixed(2) },
+          },
+          {
+            name: 'Pop-out',
+            desc: 'Where the subject pops out over the ring. Needs art with a transparent background.',
+            control: { type: 'dropdown', key: 'popOut', options: presets },
+          },
+        ],
+      },
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    // a ring no longer in the folder shows as the default
+    if (key === 'ring') {
+      const { ring } = this.plugin.settings;
+      return RINGS.some((design) => design.id === ring) || vaultRingFiles(this.app, this.plugin.folder).some((file) => file.path === ring) ? ring : RINGS[0].id;
+    }
+    return super.getControlValue(key);
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === 'folder') {
+      await this.plugin.setFolder(String(value ?? '') || DEFAULT_FOLDER);
+      // the Ring list is the new folder's
+      this.update();
+    } else await super.setControlValue(key, value);
+  }
+
+  private async downloadSamples(button: ButtonComponent): Promise<void> {
+    button.setDisabled(true);
+    try {
+      const added = await downloadSampleRings(this.app, this.plugin.folder);
+      new Notice(added ? `Ring Studio: added ${added} sample ring${added === 1 ? '' : 's'}.` : 'Ring Studio: the sample rings are already there.');
+      this.update();
+    } catch (error) {
+      new Notice(`Ring Studio: could not download the sample rings: ${error instanceof Error ? error.message : String(error)}`);
+      button.setDisabled(false);
+    }
   }
 }
 
@@ -221,7 +258,20 @@ async function cardImage(app: App, card: CreatorCard): Promise<Blob | null> {
   }
   const file = card.imagePath ? app.vault.getFileByPath(card.imagePath) : null;
   if (file) return new Blob([await app.vault.readBinary(file)], { type: mimeOf(file.extension) });
-  return card.imageUrl ? (await fetch(card.imageUrl)).blob() : null;
+  if (!card.imageUrl) return null;
+  if (/^https?:/i.test(card.imageUrl)) {
+    const response = await requestUrl(card.imageUrl);
+    return new Blob([response.arrayBuffer], { type: response.headers['content-type'] ?? '' });
+  }
+  // a blob:, data: or app: URL, which requestUrl can't read: the card shows a still, decoded as an <img> does
+  const image = new Image();
+  // with CORS, or an app: URL taints the canvas and its pixels can't be read
+  image.crossOrigin = 'anonymous';
+  image.src = card.imageUrl;
+  await image.decode();
+  const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+  canvas.getContext('2d')?.drawImage(image, 0, 0);
+  return canvas.convertToBlob({ type: 'image/png' });
 }
 
 async function openStudio(
@@ -250,16 +300,15 @@ async function openStudio(
     // Edit token after an Apply shows the baked image as a `blob:`, so the stored image is the one it was baked for
     const imagePath = card.imagePath ?? shown?.imagePath ?? null;
     const upload = (files: File[]) => uploadRing(app, studioFolder, card.size, files);
-    // the background images the Studio offers, and where Upload puts one
-    const backgroundFolder = `${studioFolder}/Backgrounds`;
-    const uploadBackground = async (file: File): Promise<string> => {
+    // Upload for a subject or a background: a copy in that Ring Studio folder, under a free name
+    const uploadLayer = async (file: File, into: string): Promise<string> => {
       const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
       if (!LAYER_EXTENSIONS.has(extension)) throw new Error(`${file.name} isn't an image or a video`);
-      const folder = await madeFolder(app, backgroundFolder);
-      const name = freeName(file.name.slice(0, -extension.length - 1) || 'background', (candidate) => app.vault.getAbstractFileByPath(`${folder}/${candidate}.${extension}`) !== null);
+      const folder = await madeFolder(app, into);
+      const name = freeName(file.name.slice(0, -extension.length - 1) || 'image', (candidate) => app.vault.getAbstractFileByPath(`${folder}/${candidate}.${extension}`) !== null);
       return (await app.vault.createBinary(`${folder}/${name}.${extension}`, await file.arrayBuffer())).path;
     };
-    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, uploadBackground, backgroundFolder, async (token, look, subjectFile, maskFile) => {
+    new RingStudio(app, subject, start, mask, rings, settings.recentRings, keepRecent, upload, uploadLayer, studioFolder, async (token, look, subjectFile, maskFile) => {
       const given = await card.give(token);
       if (!given) {
         new Notice(`Ring Studio: ${card.creating ? 'Create' : 'Edit'} token did not take the baked image.`);

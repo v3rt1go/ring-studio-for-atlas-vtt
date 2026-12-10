@@ -20,12 +20,18 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--size-4-3);
-  row-gap: var(--size-2-2);
+  /* no row gap: a setting without help text has an empty second row */
+  gap: 0 var(--size-4-3);
 }
 
+/* the name and the help text on the setting's own columns */
 .ring-studio__controls .setting-item-info {
-  display: contents;
+  grid-column: 1 / -1;
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  align-items: center;
 }
 
 .ring-studio__controls .setting-item-name {
@@ -40,6 +46,7 @@
 .ring-studio__controls .setting-item-description {
   grid-column: 1 / -1;
   padding-top: 0;
+  margin-top: var(--size-2-2);
   font-size: var(--font-ui-smaller);
   line-height: var(--line-height-tight);
 }
@@ -47,10 +54,11 @@
 /* the rings take a line of their own under the help text */
 .ring-studio__ring-setting .ring-studio__rings {
   grid-column: 1 / -1;
+  margin-top: var(--size-2-2);
 }
 
 /* the box beside the slider shows its value: Obsidian's own value label would repeat it */
-.ring-studio .setting-item-control:has(> .ring-studio__number) .slider-value {
+.ring-studio__number-control .slider-value {
   display: none;
 }
 
@@ -69,17 +77,17 @@
   height: var(--icon-s);
 }
 
-.ring-studio button:has(> .ring-studio__icon) {
+.ring-studio__labelled {
   gap: var(--size-4-1);
 }
 
 /* over Atlas' token creator, which sits at z-index 10000 (Atlas 0.22.1, `.atlas-token-creator`) */
-.modal-container:has(> .ring-studio) {
+.modal-container.ring-studio-container {
   z-index: 10001;
 }
 
 /* the vault image picker and the model download's question, over the Ring Studio */
-.modal-container:has(> .ring-studio-over) {
+.modal-container.ring-studio-over {
   z-index: 10002;
 }
 
