@@ -52,7 +52,6 @@ Open *Settings*, then **Ring Studio for Atlas VTT** under *Community plugins* in
 - **Sample rings → Download**: adds the three ready-made rings to the Rings folder. Rings already there are kept.
 - **New tokens**: where the Studio starts on a token it hasn't baked before.
   - **Ring**: the Atlas ring, the plain band, or any ring in the Rings folder.
-  - **Ring colour**: used when the token isn't placed on a map with an Atlas ring colour. White by default.
   - **Ring share**: 0.6 to 1.0, 0.8 by default.
   - **Pop-out**: off, or where the subject pops out (Top, Bottom, Left, Right, All).
 
@@ -93,7 +92,7 @@ The row shows the **Atlas ring**, a **plain band**, and the last three rings you
 - **Vault** lists every ring in that folder, with a preview of each.
 - A small badge on a ring means it brings its own background.
 
-**Ring colour** tints the whole ring. It starts from the Atlas ring colour of a token already placed with this image, or white.
+**Ring colour** tints the whole ring. It starts at white, which leaves the ring as drawn: pick a colour for a ring drawn in white or grey to be tinted, such as the Atlas ring or the plain band.
 
 **Ring share** (0.6 to 1.0) sets how much of the token's cell the ring fills. The default is 0.8. Drag the slider, or type the value in the box beside it (`.8` is read as 0.8).
 

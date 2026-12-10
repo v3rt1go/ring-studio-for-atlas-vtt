@@ -1,6 +1,6 @@
 import { normalizePath, Notice, Plugin, PluginSettingTab, setIcon, Setting, TFile, type App, type EventRef } from 'obsidian';
 import { CREATOR_BUTTON } from './atlas/dom.ts';
-import { addToCreatorCards, placedRingColour, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
+import { addToCreatorCards, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
 import { loadRecipe, madeFolder, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
@@ -37,13 +37,11 @@ interface Settings {
   recentRings: string[];
   /** What the Studio starts from on a token with no recipe. */
   ring: string;
-  /** Used when no placed token has an Atlas ring colour to start from. */
-  ringColour: string;
   ringShare: number;
   popOut: ShownPreset | 'none';
 }
 
-const DEFAULTS: Settings = { recentRings: [], ring: RINGS[0].id, ringColour: '#ffffff', ringShare: 0.8, popOut: 'none' };
+const DEFAULTS: Settings = { recentRings: [], ring: RINGS[0].id, ringShare: 0.8, popOut: 'none' };
 
 export default class RingStudioPlugin extends Plugin {
   settings: Settings = { ...DEFAULTS };
@@ -102,8 +100,6 @@ class RingStudioSettingTab extends PluginSettingTab {
     new Setting(el).setName('Ring').setDesc('Rings in the Rings folder are listed too.')
       .addDropdown((dropdown) => dropdown.addOptions(rings).setValue(settings.ring in rings ? settings.ring : RINGS[0].id)
         .onChange((value) => { settings.ring = value; void save(); }));
-    new Setting(el).setName('Ring colour').setDesc("Used when the token isn't placed on a map with an Atlas ring colour.")
-      .addColorPicker((picker) => picker.setValue(settings.ringColour).onChange((value) => { settings.ringColour = value; void save(); }));
     new Setting(el).setName('Ring share').setDesc("The ring's width in the token image.")
       .addSlider((slider) => slider.setLimits(0.6, 1, 0.01).setValue(settings.ringShare).setDynamicTooltip()
         .onChange((value) => { settings.ringShare = value; void save(); }));
@@ -241,7 +237,8 @@ async function openStudio(
     if (!subject) return void new Notice("Ring Studio: can't read this token's image.");
     const start: RecipeLook = recipe?.look ?? {
       ring: settings.ring,
-      ringColour: (card.imagePath ? await placedRingColour(app, card.imagePath) : null) ?? settings.ringColour,
+      // white: a full-colour frame shows as drawn; the user tints a ring meant for it
+      ringColour: '#ffffff',
       ringShare: settings.ringShare,
       background: null,
       backgroundImage: null,

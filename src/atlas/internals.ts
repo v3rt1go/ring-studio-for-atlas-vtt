@@ -2,7 +2,7 @@
 // Each one checks what it finds and gives up quietly when an Atlas release has changed it.
 import type { App, EventRef } from 'obsidian';
 import { CREATOR } from './dom.ts';
-import { mapWithoutRing, ringColourIn, ringColourOf, type PlacedToken, type PlacedTokens } from './maps.ts';
+import { mapWithoutRing, type PlacedToken, type PlacedTokens } from './maps.ts';
 
 const ATLAS_MAP_VIEW = 'atlas-vtt';
 
@@ -272,23 +272,6 @@ function openMapStores(app: App): MapStore[] {
 function closedMaps(app: App) {
   const open = new Set(openMapStores(app).map((store) => store.getState().mapPath));
   return app.vault.getFiles().filter((file) => file.extension === 'atlasmap' && !open.has(file.path));
-}
-
-/** The Atlas ring colour of a token placed with this image on any map, open ones first; null when none is placed. */
-export async function placedRingColour(app: App, imagePath: string): Promise<string | null> {
-  for (const store of openMapStores(app)) {
-    const colour = ringColourOf(store.getState().objects?.tokens ?? {}, imagePath);
-    if (colour) return colour;
-  }
-  for (const file of closedMaps(app)) {
-    try {
-      const colour = ringColourIn(await app.vault.cachedRead(file), imagePath);
-      if (colour) return colour;
-    } catch {
-      // not a map this Atlas can read: skipped
-    }
-  }
-  return null;
 }
 
 /**
