@@ -248,7 +248,7 @@ class VaultImagePicker extends FuzzySuggestModal<TFile> {
 class EffectPicker extends FuzzySuggestModal<EffectKind> {
   private readonly rows = new WeakMap<HTMLElement, EffectKind>();
 
-  constructor(app: App, private readonly runner: () => EffectRunner, private readonly chosen: (kind: EffectKind) => void) {
+  constructor(app: App, private readonly runner: () => EffectRunner, private readonly chosen: (kind: EffectKind) => void, private readonly closed: () => void) {
     super(app);
     this.modalEl.addClass('ring-studio-over');
     this.setPlaceholder('Choose an effect');
@@ -273,6 +273,11 @@ class EffectPicker extends FuzzySuggestModal<EffectKind> {
   onOpen(): void {
     super.onOpen();
     void this.play();
+  }
+
+  onClose(): void {
+    super.onClose();
+    this.closed();
   }
 
   private async play(): Promise<void> {
@@ -344,6 +349,8 @@ export class RingStudio extends Modal {
   private runner: EffectRunner | null = null;
   /** The previews' clock in ms, which the effects are drawn at. */
   private time = 0;
+  /** Whether Add effect… is open: its previews show Aura effects, so the Aura's shape is worked out. */
+  private picking = false;
   private closed = false;
   /** Whether the runner holds the layers of the look as it is: true once a bake gave them, false again on a change. */
   private layersSet = false;
@@ -696,12 +703,13 @@ export class RingStudio extends Modal {
     new Setting(el)
       .addButton((button) => labelled(button, 'plus', 'Add effect…').onClick(() => {
         // the picker's previews draw the token as it is now
+        this.picking = true;
         this.effectRunner();
         this.draw();
         new EffectPicker(this.app, () => this.effectRunner(), (kind) => {
           this.look.effects.push({ id: kind.id, target: kind.target, colour: kind.colour, strength: DEFAULT_STRENGTH });
           changed();
-        }).open();
+        }, () => { this.picking = false; }).open();
       }))
       .addButton((button) => button.setButtonText('Clear all').onClick(() => {
         this.look.effects.length = 0;
@@ -870,7 +878,8 @@ export class RingStudio extends Modal {
     if (!this.large || this.closed) return;
     if (this.look.effects.length) this.effectRunner();
     const loop = this.runner && (({ times, step }) => times.length * step)(loopTimes(this.look, this.subject.frames, this.backgroundFrames));
-    const clock = this.runner ? { runner: this.runner, t: this.time % (loop || EFFECT_LOOP), loop: loop || EFFECT_LOOP } : undefined;
+    const aura = this.picking || this.look.effects.some((effect) => effect.target === 'aura');
+    const clock = this.runner ? { runner: this.runner, t: this.time % (loop || EFFECT_LOOP), loop: loop || EFFECT_LOOP, aura } : undefined;
     // a bake on its way shows the clock's next frame
     if (onlyTime && this.drawing) return;
     if (onlyTime && clock && this.layersSet && this.look.effects.length) return this.showBaked(clock.runner.render(this.look.effects, clock.t, clock.loop));

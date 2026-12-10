@@ -8,10 +8,7 @@ export const water: EffectKind = {
   target: 'inside',
   colour: '#2a7fd4',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   vec2 p = uv * 5.0;
   vec2 n = vec2(snoise(p + vec2(t * 0.4, t * 0.3)), snoise(p * 1.7 - vec2(t * 0.35, -t * 0.2)));
   vec2 bent = uv + n * 0.008 * (0.5 + uStrength);

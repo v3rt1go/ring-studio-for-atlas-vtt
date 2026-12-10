@@ -8,10 +8,7 @@ export const radiant: EffectKind = {
   target: 'aura',
   colour: '#ffd36b',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   vec2 d = uv - 0.5;
   float a = atan(d.y, d.x);
   float rays = pow(0.5 + 0.5 * sin(a * 12.0 + t * 0.5), 4.0) * 0.6 + pow(0.5 + 0.5 * sin(a * 7.0 - t * 0.3), 6.0) * 0.4;

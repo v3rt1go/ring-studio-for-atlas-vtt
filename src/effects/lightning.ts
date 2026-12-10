@@ -8,10 +8,7 @@ export const lightning: EffectKind = {
   target: 'ring',
   colour: '#9fd4ff',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   float beat = floor(t * 10.0);
   vec2 p = uv * 6.0 + vec2(hash1(beat), hash1(beat + 7.0)) * 10.0;
   float n = snoise(p + 0.5 * vec2(snoise(p * 2.0), snoise(p * 2.0 + 3.0)));

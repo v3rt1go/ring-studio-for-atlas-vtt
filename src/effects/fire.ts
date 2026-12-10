@@ -8,10 +8,7 @@ export const fire: EffectKind = {
   target: 'ring',
   colour: '#ff5a14',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   // noise stretched upright and drifting up, bent by a slower noise into tongues
   vec2 p = uv * vec2(9.0, 3.5) + vec2(0.0, t * 1.2);
   float bend = fbm(p * 0.5 + vec2(4.0, t * 0.4));

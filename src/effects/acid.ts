@@ -8,10 +8,7 @@ export const acid: EffectKind = {
   target: 'inside',
   colour: '#8fe000',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   vec2 melt = vec2(snoise(uv * 4.0 + t * 0.3), abs(snoise(uv * 3.0 - vec2(0.0, t * 0.5)))) * 0.01 * (0.5 + uStrength);
   vec4 base = shape(uv - melt) > 0.5 ? picture(uv - melt) : under;
   float slime = smoothstep(0.4, 0.8, fbm(uv * 5.0 + vec2(0.0, t * 0.2)));

@@ -8,10 +8,7 @@ export const ice: EffectKind = {
   target: 'ring',
   colour: '#9ad8ff',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   // near an edge: how much of a small circle round uv is outside the shape
   float outside = 0.0;
   for (int i = 0; i < 8; i++) {

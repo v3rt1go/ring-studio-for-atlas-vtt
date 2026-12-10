@@ -8,10 +8,7 @@ export const thunder: EffectKind = {
   target: 'aura',
   colour: '#c9d6ff',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   float r = length(uv - 0.5);
   float band = 0.0;
   for (int i = 0; i < 2; i++) {

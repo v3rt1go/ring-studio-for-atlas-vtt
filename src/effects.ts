@@ -32,8 +32,9 @@ export interface EffectKind {
   /** `#rrggbb`: the main colour, its other shades derived from it. */
   colour: string;
   /**
-   * GLSL defining `vec4 effect(vec2 uv, float t)`: the target's new picture at uv (0 to 1, top left first) and t seconds,
-   * premultiplied. It may call `picture(uv)` (the target so far), `shape(uv)` (0 to 1: where it may fill), `over(top,
+   * GLSL defining `vec4 effect(vec2 uv, float t, vec4 under, float s)`: the target's new picture at uv (0 to 1, top left
+   * first) and t seconds, premultiplied, over `under` (the target so far there) where the shape is `s` (above 0: it is
+   * called only inside the shape). It may call `picture(uv)` (the target so far), `shape(uv)` (0 to 1: where it may fill), `over(top,
    * under)`, `snoise`, `fbm`, and read `uColour`, `uStrength` (0 to 1) and `uSize` (px).
    */
   glsl: string;
@@ -86,10 +87,13 @@ uniform float uWeight;
 vec4 picture(vec2 uv) { return texture(uPicture, uv); }
 float shape(vec2 uv) { return texture(uShape, uv).a; }
 ${NOISE}
-vec4 effect(vec2 uv, float t);
+vec4 effect(vec2 uv, float t, vec4 under, float s);
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
-  outColour = mix(effect(uv, uNow), effect(uv, uEarlier), uWeight);
+  vec4 under = picture(uv);
+  float s = shape(uv);
+  // outside the shape the target stays as it is
+  outColour = s <= 0.0 ? under : mix(effect(uv, uNow, under, s), effect(uv, uEarlier, under, s), uWeight);
 }
 `;
 
@@ -136,8 +140,8 @@ export class EffectRunner {
     gl.viewport(0, 0, size, size);
   }
 
-  /** The bake's layers and the Aura's shape (`auraPixels`) the effects fill, kept until set again. */
-  setLayers(layers: LayerPixels, aura: Float32Array): void {
+  /** The bake's layers and the Aura's shape (`auraPixels`; null for none) the effects fill, kept until set again. */
+  setLayers(layers: LayerPixels, aura: Float32Array | null): void {
     const { gl, size } = this;
     const upload = (texture: WebGLTexture, data: Float32Array): void => {
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -159,7 +163,7 @@ export class EffectRunner {
     upload(this.sources.ring, premultiplied(layers.ring));
     upload(this.sources.popOut, premultiplied(layers.popOut));
     const shape = new Float32Array(size * size * 4);
-    aura.forEach((value, i) => { shape[i * 4 + 3] = value; });
+    aura?.forEach((value, i) => { shape[i * 4 + 3] = value; });
     upload(this.sources.aura, shape);
   }
 

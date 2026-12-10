@@ -8,10 +8,7 @@ export const force: EffectKind = {
   target: 'token',
   colour: '#7fc8ff',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   float line = smoothstep(0.06, 0.0, hexEdge(uv * 18.0));
   float sweep = 0.5 + 0.5 * sin((uv.x + uv.y) * 6.0 - t * 3.1415927);
   float shimmer = fbm(uv * 6.0 + t * 0.2);

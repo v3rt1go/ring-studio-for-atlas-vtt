@@ -8,10 +8,7 @@ export const arcane: EffectKind = {
   target: 'aura',
   colour: '#a070ff',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   vec2 d = uv - 0.5;
   float r = length(d);
   float a = atan(d.y, d.x);

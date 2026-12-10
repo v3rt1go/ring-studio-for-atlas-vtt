@@ -8,10 +8,7 @@ export const poison: EffectKind = {
   target: 'token',
   colour: '#6dbb3a',
   glsl: /* glsl */ `
-vec4 effect(vec2 uv, float t) {
-  vec4 under = picture(uv);
-  float s = shape(uv);
-  if (s <= 0.0) return under;
+vec4 effect(vec2 uv, float t, vec4 under, float s) {
   vec2 p = uv * 3.0 + vec2(t * 0.1, -t * 0.15);
   float m = fbm(p + fbm(p * 1.5 + t * 0.1));
   float pulse = 0.5 + 0.5 * sin(t * 3.1415927);

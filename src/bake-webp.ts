@@ -1,4 +1,4 @@
-import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, type Framing, type Rgba, type Ring } from './bake.ts';
+import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, type Framing, type LayerPixels, type Rgba, type Ring } from './bake.ts';
 import { EFFECT_LOOP, type Effect, type EffectRunner } from './effects.ts';
 import { frameTimes, type Frames } from './frames.ts';
 import { maskPixels, type MaskPreset } from './masks.ts';
@@ -30,9 +30,18 @@ export interface EffectClock {
   runner: EffectRunner;
   t: number;
   loop: number;
+  /** Whether an Aura is drawn, so its shape is worked out (`auraPixels`, about 12 ms). */
+  aura: boolean;
 }
 
 const ringImages = new Map<string, Promise<ImageBitmap>>();
+
+/** The layers' buffers, filled again by every bake: each bake reads them before its next await, so bakes taking turns share them. */
+const shared: LayerPixels = { inside: new Float64Array(0), ring: new Float64Array(0), popOut: new Float64Array(0) };
+const layerBuffers = (): LayerPixels => {
+  if (shared.inside.length !== BAKE_SIZE * BAKE_SIZE * 4) for (const key of ['inside', 'ring', 'popOut'] as const) shared[key] = new Float64Array(BAKE_SIZE * BAKE_SIZE * 4);
+  return shared;
+};
 
 function context(): OffscreenCanvasRenderingContext2D {
   const context = new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE).getContext('2d', { willReadFrequently: true });
@@ -91,9 +100,10 @@ export async function bakeSteps(look: Look, withLayer = true, clock?: EffectCloc
   const layers = { subject: baked, mask: typeof look.mask === 'string' ? maskPixels(look.mask, BAKE_SIZE) : look.mask, ringShare: look.ringShare, ringColour: look.ringColour };
   // the same bake with a see-through ring and no background leaves only what the subject gives
   const clearRing = { ...ring, pixels: { width: BAKE_SIZE, height: BAKE_SIZE, data: new Uint8ClampedArray(BAKE_SIZE * BAKE_SIZE * 4) } };
-  if (withLayer) layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }));
-  const split = bakeLayerPixels({ ...layers, ring, background: await backgroundAt(look) });
-  if (clock) clock.runner.setLayers(split, auraPixels(split, look.ringShare));
+  const background = await backgroundAt(look);
+  if (withLayer) layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }, layerBuffers()));
+  const split = bakeLayerPixels({ ...layers, ring, background }, layerBuffers());
+  if (clock) clock.runner.setLayers(split, clock.aura ? auraPixels(split, look.ringShare) : null);
   baked.data.set(clock && look.effects.length ? clock.runner.render(look.effects, clock.t, clock.loop).data : layOver(split.inside, split.ring, split.popOut));
   return { baked, layer };
 }
@@ -129,7 +139,8 @@ export async function bakeWebm(
   try {
     for (const t of times) {
       const frame = { ...look, subject: await subject.at(t), backgroundImage: background ? await background.at(t) : look.backgroundImage };
-      baked.push(await createImageBitmap(await bakeImage(frame, runner ? { runner, t, loop } : undefined)));
+      const aura = look.effects.some((effect) => effect.target === 'aura');
+      baked.push(await createImageBitmap(await bakeImage(frame, runner ? { runner, t, loop, aura } : undefined)));
       progress((baked.length / times.length) * 0.5);
     }
     return await record(baked, step, (share) => progress(0.5 + share * 0.5));

@@ -58,10 +58,11 @@ export interface LayerPixels {
 }
 
 /**
- * Bakes the layers (docs/design.md, "Layers, bottom to top"): background and subject inside the ring, ring, subject in
+ * Bakes the layers (docs/design.md, "Layers, bottom to top"), into the buffers given (a bake a frame makes 15 MB of
+ * layers otherwise) or new ones: background and subject inside the ring, ring, subject in
  * the pop-out mask. Where the mask covers the inside of the ring the subject is drawn once, so no seam.
  */
-export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, background }: BakeLayers): LayerPixels {
+export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, background }: BakeLayers, into?: LayerPixels): LayerPixels {
   const size = subject.width;
   const centre = size / 2;
   const outer = (ringShare * size) / 2;
@@ -69,7 +70,8 @@ export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, ba
   const tint = rgb(ringColour);
   const back = typeof background === 'string' ? rgb(background) : null;
   const backImage = typeof background === 'object' ? background?.data : undefined;
-  const layers = { inside: new Float64Array(size * size * 4), ring: new Float64Array(size * size * 4), popOut: new Float64Array(size * size * 4) };
+  // every pixel of every layer is written below, so buffers given are used as they are
+  const layers = into ?? { inside: new Float64Array(size * size * 4), ring: new Float64Array(size * size * 4), popOut: new Float64Array(size * size * 4) };
   const px = [0, 0, 0, 0]; // the pixel being built, colour 0–255, alpha 0–1
   const put = (layer: Float64Array, i: number): void => layer.set(px, i * 4);
   for (let y = 0; y < size; y++) {
@@ -149,8 +151,8 @@ export function auraPixels({ inside, ring, popOut }: LayerPixels, ringShare: num
 }
 
 /** Bakes the layers into one image: `bakeLayerPixels` laid over each other. */
-export function bakePixels(layers: BakeLayers): Uint8ClampedArray {
-  const { inside, ring, popOut } = bakeLayerPixels(layers);
+export function bakePixels(layers: BakeLayers, into?: LayerPixels): Uint8ClampedArray {
+  const { inside, ring, popOut } = bakeLayerPixels(layers, into);
   return layOver(inside, ring, popOut);
 }
 
