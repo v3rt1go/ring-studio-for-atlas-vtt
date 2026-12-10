@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bakePixels, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
+import { bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
 import { maskPixels, paintStroke } from './masks.ts';
 
 // A 100 × 100 canvas: at ring share 0.8 the plain band's outer edge is 40 px from the centre (50, 50).
@@ -86,6 +86,19 @@ test('a brush stroke inside the ring\'s inner edge lifts the subject over ring a
   assert.deepEqual(at(bakePixels({ ...layers, mask }), 50, 40), RING);
   paintStroke(mask, SIZE, { x: 50.5, y: 40.5 }, { x: 50.5, y: 40.5 }, { radius: 3, softness: 0, erase: false });
   assert.deepEqual(at(bakePixels({ ...layers, mask }), 50, 40), RED);
+});
+
+test('the bake splits into layers an effect can fill: Ring only the band, Inside only the opening, pop-out only the mask', () => {
+  const { inside, ring, popOut } = bakeLayerPixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
+  const alpha = (layer: Float64Array, x: number, y: number) => layer[(y * SIZE + x) * 4 + 3];
+  // (50, 12) on the band, top: popping out; (50, 87) on the band, bottom; (50, 50) the opening, below the mask's line; (50, 7) past the band
+  assert.deepEqual([12, 87, 50, 7].map((y) => alpha(ring, 50, y)), [1, 1, 0, 0]);
+  assert.deepEqual([12, 87, 70, 7].map((y) => alpha(inside, 50, y)), [0, 0, 1, 0]);
+  assert.deepEqual([7, 12, 87, 70].map((y) => alpha(popOut, 50, y)), [1, 1, 0, 0]);
+  // laid over each other they are the bake
+  assert.deepEqual(at(layOver(inside, ring, popOut), 50, 12), RED);
+  assert.deepEqual(at(layOver(inside, ring, popOut), 50, 87), RING);
+  assert.deepEqual(at(layOver(inside, ring, popOut), 50, 70), RED);
 });
 
 test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {

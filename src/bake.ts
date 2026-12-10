@@ -45,10 +45,23 @@ export function plainBand(size: number, ringShare: number): Ring {
 }
 
 /**
- * Bakes the layers into one image (docs/design.md, "Layers, bottom to top"): background, subject inside the ring, ring,
- * subject in the pop-out mask. Where the mask covers the inside of the ring the subject is drawn once, so no seam.
+ * The bake's three layers, bottom to top, each RGBA row by row, colour 0–255 and alpha 0–1, unrounded: laid over each
+ * other they give the bake to the last bit. Each is a shape an effect can fill (docs/design.md, "Effects").
  */
-export function bakePixels({ subject, mask, ring, ringShare, ringColour, background }: BakeLayers): Uint8ClampedArray {
+export interface LayerPixels {
+  /** The background and the subject inside the ring. */
+  inside: Float64Array;
+  /** The tinted ring. */
+  ring: Float64Array;
+  /** The subject in the pop-out mask. */
+  popOut: Float64Array;
+}
+
+/**
+ * Bakes the layers (docs/design.md, "Layers, bottom to top"): background and subject inside the ring, ring, subject in
+ * the pop-out mask. Where the mask covers the inside of the ring the subject is drawn once, so no seam.
+ */
+export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, background }: BakeLayers): LayerPixels {
   const size = subject.width;
   const centre = size / 2;
   const outer = (ringShare * size) / 2;
@@ -56,8 +69,9 @@ export function bakePixels({ subject, mask, ring, ringShare, ringColour, backgro
   const tint = rgb(ringColour);
   const back = typeof background === 'string' ? rgb(background) : null;
   const backImage = typeof background === 'object' ? background?.data : undefined;
-  const out = new Uint8ClampedArray(size * size * 4);
+  const layers = { inside: new Float64Array(size * size * 4), ring: new Float64Array(size * size * 4), popOut: new Float64Array(size * size * 4) };
   const px = [0, 0, 0, 0]; // the pixel being built, colour 0–255, alpha 0–1
+  const put = (layer: Float64Array, i: number): void => layer.set(px, i * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const i = y * size + x;
@@ -75,12 +89,34 @@ export function bakePixels({ subject, mask, ring, ringShare, ringColour, backgro
       if (back) over(px, back[0], back[1], back[2], tuck);
       if (backImage) over(px, backImage[i * 4], backImage[i * 4 + 1], backImage[i * 4 + 2], (backImage[i * 4 + 3] / 255) * tuck);
       over(px, s[0], s[1], s[2], sa * insideRing * (1 - popOut));
+      put(layers.inside, i);
+      px.fill(0);
       over(px, (g[0] * tint[0]) / 255, (g[1] * tint[1]) / 255, (g[2] * tint[2]) / 255, g[3] / 255);
+      put(layers.ring, i);
+      px.fill(0);
       over(px, s[0], s[1], s[2], sa * popOut);
-      out.set([px[0], px[1], px[2], px[3] * 255], i * 4);
+      put(layers.popOut, i);
     }
   }
+  return layers;
+}
+
+/** Lays layers over each other, the first at the bottom, as an image. */
+export function layOver(...layers: Float64Array[]): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(layers[0].length);
+  const px = [0, 0, 0, 0];
+  for (let i = 0; i < out.length; i += 4) {
+    px.fill(0);
+    for (const l of layers) over(px, l[i], l[i + 1], l[i + 2], l[i + 3]);
+    out.set([px[0], px[1], px[2], px[3] * 255], i);
+  }
   return out;
+}
+
+/** Bakes the layers into one image: `bakeLayerPixels` laid over each other. */
+export function bakePixels(layers: BakeLayers): Uint8ClampedArray {
+  const { inside, ring, popOut } = bakeLayerPixels(layers);
+  return layOver(inside, ring, popOut);
 }
 
 /** How much of the pixel at distance r from the centre a circle of this radius covers, smoothing its edge. */
