@@ -1,18 +1,24 @@
 # Ring Studio for Atlas VTT
 
-An [Obsidian](https://obsidian.md) plugin for [Atlas VTT](https://github.com/atlas-vtt/atlas-vtt). It bakes token images with a ring of your choice, a background, and a subject that can pop out over the ring, the way Foundry VTT's dynamic token rings do.
+**Foundry-style dynamic token rings for [Atlas VTT](https://github.com/atlas-vtt/atlas-vtt), in [Obsidian](https://obsidian.md).** Put any token art in a ring of your choice, give it a background, and let a head, a horn or an axe break out over the frame. Animated art stays animated.
+
+![Six tokens baked in Ring Studio: three animated portraits with pop-out over brass, silver and red rings, and three starter tokens in a gold Atlas ring, a violet band and a brass ring](docs/img/tokens.webp)
 
 Ring Studio is a community plugin. It is not made, endorsed or supported by Atlas VTT or Atlas Online.
 
-![The Ring Studio open over Edit token](docs/img/studio.png)
-
 ## What it does
 
-- Adds a **Ring Studio** button to every token in Atlas' **Create token** and **Edit token** windows.
-- Draws a background, your token art inside a ring, the ring, and the parts of the art you allow on top of the ring.
-- Saves the result as the token's image (a 400 × 400 WebP, or a looping WebM when the art is animated) and switches Atlas' own ring off for that token, on open and closed maps alike.
-- Because the ring is part of the image, every player sees it, including players on Atlas Online who don't have the plugin.
-- Remembers how each token was made, so you can open the Studio again and change one thing.
+- **A Ring Studio button on every token** in Atlas' **Create token** and **Edit token** windows. Click it, set the token up, click **Apply**.
+- **Any ring.** The Atlas ring, a plain band in any colour, three sample rings, your own ring images, and Foundry VTT ring sets (an image and its `.json`). Frames with wings, spikes or an opening that isn't round work too.
+- **Pop-out.** The parts of the art you choose are drawn over the ring: pick a side, or paint the mask yourself with a line, a brush or a polygon.
+- **Backgrounds**: none, a colour, an image or video, or the one a ring set brings.
+- **Animated tokens.** A GIF, animated WebP, WebM or MP4 subject or background bakes into a looping WebM with transparency.
+- **Everyone sees it.** The ring is part of the token's image, so every player sees it, including players on Atlas Online who don't have the plugin. Ring Studio switches Atlas' own ring off for that token, on your maps too, so there's never a second ring.
+- **Change your mind later.** Ring Studio keeps a recipe for each token: open the Studio again and change one thing.
+
+![The Ring Studio over Create token, an animated orc in a brass ring, the topknot popping out over it](docs/img/studio.png)
+
+![Six starter tokens, one per ring: the Atlas ring tinted gold, Aged brass, Brushed silver, Forged steel, a violet plain band and the example ring set](docs/img/rings-gallery.png)
 
 ## Requirements
 
@@ -43,9 +49,7 @@ To update by hand, replace the three files with the ones from the newer release 
 
 ## Settings
 
-Open *Settings*, then **Ring Studio for Atlas VTT** under *Community plugins* in the sidebar (or the gear icon next to the plugin in *Community plugins*). The page starts with the plugin's name:
-
-![Ring Studio's settings](docs/img/settings.png)
+Open *Settings*, then **Ring Studio for Atlas VTT** under *Community plugins* in the sidebar (or the gear icon next to the plugin in *Community plugins*). Obsidian's settings search finds these settings too.
 
 
 - **Folder**: the vault folder for `Rings/`, `Subjects/`, `Backgrounds/` and `Recipes/`, `Ring Studio` by default. Changing it moves nothing: move the old folder yourself.
