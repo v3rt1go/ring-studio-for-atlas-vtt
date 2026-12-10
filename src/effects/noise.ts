@@ -1,5 +1,5 @@
 // Shared noise for the effects' shaders. `snoise` is webgl-noise's 2D simplex noise (src/noise2D.glsl,
-// github.com/stegu/webgl-noise), MIT, named in THIRD_PARTY_NOTICES.md; `fbm` is ours.
+// github.com/stegu/webgl-noise), MIT, named in THIRD_PARTY_NOTICES.md; the rest is ours.
 export const NOISE = /* glsl */ `
 //
 // Description : Array and textureless GLSL 2D simplex noise function.
@@ -48,5 +48,35 @@ float fbm(vec2 p) {
     amplitude *= 0.5;
   }
   return 0.5 + 0.5 * sum / 0.9375;
+}
+
+// A number 0 to 1 for each n, and a point in the unit square for each p: fixed, but with no pattern to see.
+float hash1(float n) { return fract(sin(n) * 43758.5453); }
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+
+// Cells round a scattered point each: x the distance to the nearest point, y to the next nearest. y - x is 0 on a
+// border between two cells (cracks), x small at a point (motes, bubbles).
+vec2 cells(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 nearest = vec2(8.0);
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      float d = length(g + hash2(i + g) - f);
+      if (d < nearest.x) nearest = vec2(d, nearest.x);
+      else if (d < nearest.y) nearest.y = d;
+    }
+  }
+  return nearest;
+}
+
+// A hexagon tiling one unit across: 0 on an edge of a cell, 0.5 at its middle.
+float hexEdge(vec2 p) {
+  const vec2 tile = vec2(1.0, 1.7320508);
+  vec2 a = mod(p, tile) - tile * 0.5;
+  vec2 b = mod(p - tile * 0.5, tile) - tile * 0.5;
+  vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
+  return 0.5 - max(dot(g, vec2(0.5, 0.8660254)), g.x);
 }
 `;

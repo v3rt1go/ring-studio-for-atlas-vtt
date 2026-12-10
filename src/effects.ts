@@ -1,7 +1,21 @@
 // Effects (docs/design.md, "Effects"): animated shaders we write ourselves, filling a target of the bake, drawn on the GPU
 // and baked into the token. The catalogue and the loop are pure, so they are tested; the runner needs WebGL2.
 import type { LayerPixels } from './bake.ts';
+import { acid } from './effects/acid.ts';
+import { arcane } from './effects/arcane.ts';
 import { fire } from './effects/fire.ts';
+import { fog } from './effects/fog.ts';
+import { force } from './effects/force.ts';
+import { ice } from './effects/ice.ts';
+import { lightning } from './effects/lightning.ts';
+import { necrotic } from './effects/necrotic.ts';
+import { poison } from './effects/poison.ts';
+import { psychic } from './effects/psychic.ts';
+import { radiant } from './effects/radiant.ts';
+import { rage } from './effects/rage.ts';
+import { smoke } from './effects/smoke.ts';
+import { thunder } from './effects/thunder.ts';
+import { water } from './effects/water.ts';
 import { NOISE } from './effects/noise.ts';
 
 /** Where an effect applies, "Applies to" in the Studio: each is a shape the effect fills. */
@@ -33,7 +47,8 @@ export interface Effect {
   strength: number;
 }
 
-export const EFFECTS: readonly EffectKind[] = [fire];
+/** In the order the Studio's picker lists them: the elements, then the magic damage types. */
+export const EFFECTS: readonly EffectKind[] = [fire, smoke, fog, lightning, water, ice, acid, poison, rage, radiant, necrotic, arcane, psychic, thunder, force];
 export const DEFAULT_STRENGTH = 0.6;
 /** The effects' own loop in ms; a longer animated layer sets a longer one. */
 export const EFFECT_LOOP = 4000;
