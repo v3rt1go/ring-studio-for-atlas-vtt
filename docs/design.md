@@ -174,6 +174,10 @@ The background, though, still tucked under the ring to the circle halfway betwee
 
 Not done: a `.json` written by 0.4.0 or earlier is kept (the user may have corrected it), so such a ring is measured again only once its `.json` is deleted; the README says so. The mask editor still shows the inner and outer circles, not the ring's art.
 
+## 0.4.2 (released 2026-12-11)
+
+For Obsidian's plugin review (the community directory's scan of 0.4.1): Obsidian 1.13.0 or later, for the declarative settings API (`getSettingDefinitions`) and `setDestructive`; no whole-vault listing (rings, subjects and backgrounds from their folders, closed maps from Atlas' `atlas-vtt/` folder; a closed map elsewhere keeps the ring until switched off by hand); subject Upload copies into `Subjects/`; no `fetch` (a ring image is decoded by an `<img>` with CORS, or a vault ring's `app:` URL taints the canvas; a card's web image through `requestUrl`); no `:has` or `display: contents` (classes, a subgrid); releases built, attested and drafted by `.github/workflows/release.yml` from a pushed tag. Checked in Obsidian 1.15 with Atlas 0.23.0: settings and the sample download, Create token with every upload and picker, an animated bake, Esc, a 0.4.1 token reopened from its recipe and baked again, its ring switched off on an open and a closed map.
+
 ## 0.4.0 (released 2026-12-08)
 
 Issues in `v3rt1go/tabletop-suite`, milestone "Ring Studio 0.4.0".
