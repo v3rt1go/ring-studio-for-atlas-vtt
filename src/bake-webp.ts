@@ -33,7 +33,14 @@ function context(): OffscreenCanvasRenderingContext2D {
 /** A frame of the ring's image on the canvas, centred, at the scale that puts the ring's outer edge at the ring share. */
 async function frameAt(design: RingDesign & { url: string }, frame: Frame, ringShare: number): Promise<ImageData> {
   const { url } = design;
-  if (!ringImages.has(url)) ringImages.set(url, fetch(url).then((response) => response.blob()).then((blob) => createImageBitmap(blob)));
+  if (!ringImages.has(url)) {
+    // a data: or app: URL, which requestUrl can't read: the browser decodes it as an <img> does, asked for with CORS,
+    // or a vault ring's app: URL taints the canvas and the bake can't read its pixels
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.src = url;
+    ringImages.set(url, image.decode().then(() => createImageBitmap(image)));
+  }
   const image = await ringImages.get(url)!;
   const scale = (ringShare * BAKE_SIZE) / (design.shape.outer * design.shape.frame.w);
   const canvas = context();
@@ -133,7 +140,7 @@ async function record(frames: readonly ImageBitmap[], step: number, progress: (s
     track.requestFrame();
     progress((i + 1) / frames.length);
     // held until the next frame's time: the last one too, or the loop ends early
-    await new Promise((resolve) => setTimeout(resolve, Math.max(0, start + (i + 1) * step - performance.now())));
+    await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, start + (i + 1) * step - performance.now())));
   }
   recorder.stop();
   await stopped;

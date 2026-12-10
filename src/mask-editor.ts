@@ -105,13 +105,13 @@ export class MaskEditor {
 
   destroy(): void {
     this.el.doc.removeEventListener('keydown', this.keys);
-    cancelAnimationFrame(this.frame);
+    window.cancelAnimationFrame(this.frame);
   }
 
   /** Draws the canvas again on the next frame, once however often it's asked. */
   redraw(): void {
     if (!this.isOpen || this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    this.frame = window.requestAnimationFrame(() => {
       this.frame = 0;
       this.paint();
     });
