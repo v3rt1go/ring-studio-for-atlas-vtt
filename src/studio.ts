@@ -1,8 +1,9 @@
 import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, setIcon, Setting, type App, type TFile, type ToggleComponent } from 'obsidian';
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import { hasTransparency } from './background.ts';
-import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, type Look } from './bake-webp.ts';
+import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, loopTimes, type Look } from './bake-webp.ts';
 import { zoomAt } from './bake.ts';
+import { DEFAULT_STRENGTH, EFFECT_LOOP, EFFECTS, EffectRunner, type EffectKind, type Target } from './effects.ts';
 import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, type Frames } from './frames.ts';
 import { MaskEditor, type CustomMask } from './mask-editor.ts';
 import { lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
@@ -13,6 +14,7 @@ import { recentRings, ringBox } from './rings.ts';
 // The size a 1 × 1 token is drawn at on a map, about
 const MAP_SIZE = 70;
 const POP_OUT_PRESETS = Object.keys(PRESET_LINES) as ShownPreset[];
+const APPLIES_TO: Record<Target, string> = { ring: 'Ring', inside: 'Inside', token: 'Token', aura: 'Aura' };
 
 /** A subject ready to bake: its file and its frames (one for a still). */
 export interface Subject {
@@ -58,14 +60,14 @@ function typedNumber(text: string): number | null {
  * A slider with a box to type its value in, kept in step with each other; a typed value is rounded to the slider's
  * step and kept in its limits. Returns what shows a value set from elsewhere.
  */
-function numberSlider(setting: Setting, min: number, max: number, value: number, change: (value: number) => void): (value: number) => void {
+function numberSlider(setting: Setting, min: number, max: number, value: number, change: (value: number) => void, label = setting.nameEl.textContent ?? ''): (value: number) => void {
   const shown = (value: number): string => value.toFixed(2);
   let box!: HTMLInputElement;
   let set!: (value: number) => void;
   setting.addText((text) => {
     box = text.inputEl;
     box.addClass('ring-studio__number');
-    box.setAttrs({ inputmode: 'decimal', 'aria-label': setting.nameEl.textContent ?? '' });
+    box.setAttrs({ inputmode: 'decimal', 'aria-label': label });
     text.setValue(shown(value));
     // selected on focus, so a value typed replaces it; the click's mouseup would clear the selection
     let focused = false;
@@ -239,6 +241,62 @@ class VaultImagePicker extends FuzzySuggestModal<TFile> {
   }
 }
 
+/**
+ * Add effect…: picks one of the shipped effects, filtered by typing, over the Ring Studio. Only the focused row plays:
+ * the current token with that effect on its default target, drawn by the Studio's runner.
+ */
+class EffectPicker extends FuzzySuggestModal<EffectKind> {
+  private readonly rows = new WeakMap<HTMLElement, EffectKind>();
+
+  constructor(app: App, private readonly runner: () => EffectRunner, private readonly chosen: (kind: EffectKind) => void) {
+    super(app);
+    this.modalEl.addClass('ring-studio-over');
+    this.setPlaceholder('Choose an effect');
+  }
+
+  getItems(): EffectKind[] {
+    return [...EFFECTS];
+  }
+
+  getItemText(kind: EffectKind): string {
+    return kind.name;
+  }
+
+  renderSuggestion(match: FuzzyMatch<EffectKind>, el: HTMLElement): void {
+    el.addClass('ring-studio__effect-suggestion');
+    setIcon(el.createSpan({ cls: 'ring-studio__icon' }), match.item.icon);
+    super.renderSuggestion(match, el.createDiv());
+    el.createEl('canvas', { attr: { width: 64, height: 64, 'aria-hidden': 'true' } });
+    this.rows.set(el, match.item);
+  }
+
+  onOpen(): void {
+    super.onOpen();
+    void this.play();
+  }
+
+  private async play(): Promise<void> {
+    const start = performance.now();
+    const frame = new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE);
+    while (this.modalEl.isConnected) {
+      const row = this.modalEl.querySelector<HTMLElement>('.suggestion-item.is-selected');
+      const kind = row && this.rows.get(row);
+      const context = row?.querySelector('canvas')?.getContext('2d');
+      if (kind && context) {
+        const effect = { id: kind.id, target: kind.target, colour: kind.colour, strength: DEFAULT_STRENGTH };
+        frame.getContext('2d')?.putImageData(this.runner().render([effect], (performance.now() - start) % EFFECT_LOOP, EFFECT_LOOP), 0, 0);
+        context.clearRect(0, 0, 64, 64);
+        context.drawImage(frame, 0, 0, 64, 64);
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 1000 / FPS));
+    }
+  }
+
+  onChooseItem(kind: EffectKind): void {
+    this.chosen(kind);
+  }
+}
+
 /** The open Studio, kept until the Esc that closed it has passed. */
 let shown: RingStudio | null = null;
 
@@ -281,6 +339,14 @@ export class RingStudio extends Modal {
   /** Shown in the note's place while an animated token bakes. */
   private progress!: { el: HTMLElement; label: HTMLElement; bar: HTMLProgressElement };
   private warning!: HTMLElement;
+  private auraWarning!: HTMLElement;
+  /** Draws the effects, and the effect picker's previews; made when first needed, lost when the Studio closes. */
+  private runner: EffectRunner | null = null;
+  /** The previews' clock in ms, which the effects are drawn at. */
+  private time = 0;
+  private closed = false;
+  /** Whether the runner holds the layers of the look as it is: true once a bake gave them, false again on a change. */
+  private layersSet = false;
   private drawing = false;
   private redraw = false;
   private applying = false;
@@ -328,7 +394,10 @@ export class RingStudio extends Modal {
       pixels: mask === 'custom' ? startMask ?? lineMask(line, BAKE_SIZE) : legacy ? maskPixels(mask, BAKE_SIZE) : null,
       painted: mask === 'custom' ? Boolean(startMask) : legacy,
     };
-    this.look = { ...look, mask: 'none', framing: { ...start.framing }, subject: subject.frames.first, ring, backgroundImage: backgroundImage === 'ring' ? 'ring' : null };
+    this.look = {
+      ...look, mask: 'none', framing: { ...start.framing }, subject: subject.frames.first, ring, backgroundImage: backgroundImage === 'ring' ? 'ring' : null,
+      effects: (start.effects ?? []).map((effect) => ({ ...effect })),
+    };
     this.look.mask = this.maskNow();
     this.backgroundPath = backgroundImage ?? null;
     this.backgroundColour = start.background ?? '#2e3440';
@@ -361,6 +430,7 @@ export class RingStudio extends Modal {
     const controls = contentEl.createDiv({ cls: 'ring-studio__controls' });
     this.addSubjectSource(controls);
     this.addRingControls(controls);
+    this.addEffectControls(controls);
     this.addSubjectControls(controls);
 
     const footer = contentEl.createDiv({ cls: 'ring-studio__footer' });
@@ -393,7 +463,12 @@ export class RingStudio extends Modal {
   }
 
   private get animated(): boolean {
-    return this.subject.frames.duration > 0 || Boolean(this.backgroundFrames);
+    return this.subject.frames.duration > 0 || Boolean(this.backgroundFrames) || this.look.effects.length > 0;
+  }
+
+  private effectRunner(): EffectRunner {
+    this.runner ??= new EffectRunner(BAKE_SIZE);
+    return this.runner;
   }
 
   /** The token as it would be baked: a WebP, or a WebM recorded in real time when a layer is animated (ADR 0007). */
@@ -401,8 +476,9 @@ export class RingStudio extends Modal {
     await this.backgroundLoad;
     // as it is now: the controls stay live while a recording bakes, and framing and mask are changed in place
     const { mask, framing } = this.look;
-    const look = { ...this.look, framing: { ...framing }, mask: typeof mask === 'string' ? mask : mask.slice() };
-    return { token: await (this.animated ? bakeWebm(look, this.subject.frames, this.backgroundFrames, progress) : bakeWebp(look)), look };
+    const look = { ...this.look, framing: { ...framing }, mask: typeof mask === 'string' ? mask : mask.slice(), effects: this.look.effects.map((effect) => ({ ...effect })) };
+    const runner = look.effects.length ? this.effectRunner() : null;
+    return { token: await (this.animated ? bakeWebm(look, this.subject.frames, this.backgroundFrames, runner, progress) : bakeWebp(look)), look };
   }
 
   /**
@@ -444,6 +520,7 @@ export class RingStudio extends Modal {
     const start = performance.now();
     while (this.large?.isConnected && this.animated && !this.applying) {
       const t = performance.now() - start;
+      this.time = t;
       const { frames } = this.subject;
       const background = this.backgroundFrames;
       try {
@@ -451,7 +528,8 @@ export class RingStudio extends Modal {
         // a layer chosen again while its frame was read: the new one shows from the next turn
         if (frames === this.subject.frames) this.look.subject = subject;
         if (background && background === this.backgroundFrames && backgroundImage) this.look.backgroundImage = backgroundImage;
-        this.draw();
+        // still layers: only the effects move, drawn from the layers the last bake gave the runner
+        this.draw(!frames.duration && !background);
       } catch {
         // a layer closed while its frame was read: the next turn reads the one in its place
       }
@@ -534,6 +612,7 @@ export class RingStudio extends Modal {
       .addColorPicker((picker) => picker.setValue(this.look.ringColour).onChange((value) => { this.look.ringColour = value; this.draw(); }));
     numberSlider(new Setting(el).setName('Ring share').setDesc("The ring's width in the token image."), 0.6, 1, this.look.ringShare, (value) => {
       this.look.ringShare = value;
+      this.showState();
       this.draw();
     });
     const background = new Setting(el).setName('Background').setDesc("Shows through a cut-out subject. A ring set's background comes with a Foundry ring set.");
@@ -577,6 +656,58 @@ export class RingStudio extends Modal {
     imageButtons = [...background.controlEl.querySelectorAll('button')];
     show(mode);
     if (mode === 'image') this.setBackgroundImage(true);
+  }
+
+  /** Effects: a line each, in drawing order, then Add effect… and Clear all. */
+  private addEffectControls(el: HTMLElement): void {
+    new Setting(el).setName('Effects').setDesc('Animated, drawn in this order, the later over the earlier. Any effect makes the token a looping WebM.');
+    const list = el.createDiv({ cls: 'ring-studio__effects' });
+    this.auraWarning = el.createEl('p', { cls: 'ring-studio__warning mod-warning', text: 'Aura needs room: lower Ring share.' });
+    const changed = (): void => {
+      drawList();
+      this.showState();
+      this.draw();
+      void this.play();
+    };
+    const drawList = (): void => {
+      list.empty();
+      for (const effect of this.look.effects) {
+        const kind = EFFECTS.find((k) => k.id === effect.id);
+        if (!kind) continue;
+        const line = new Setting(list).setName(kind.name);
+        line.settingEl.addClass('ring-studio__effect');
+        setIcon(line.nameEl.createSpan({ cls: 'ring-studio__icon', prepend: true }), kind.icon);
+        line.addDropdown((dropdown) => {
+          dropdown.selectEl.setAttrs({ 'aria-label': `${kind.name}: applies to`, title: 'Applies to' });
+          dropdown.addOptions(APPLIES_TO).setValue(effect.target).onChange((value) => {
+            effect.target = value as Target;
+            this.showState();
+            this.draw();
+          });
+        });
+        line.addColorPicker((picker) => picker.setValue(effect.colour).onChange((value) => { effect.colour = value; this.draw(); }));
+        numberSlider(line, 0, 1, effect.strength, (value) => { effect.strength = value; this.draw(); }, `${kind.name}: strength`);
+        line.addExtraButton((button) => button.setIcon('x').setTooltip(`Remove ${kind.name}`).onClick(() => {
+          this.look.effects.splice(this.look.effects.indexOf(effect), 1);
+          changed();
+        }));
+      }
+    };
+    new Setting(el)
+      .addButton((button) => labelled(button, 'plus', 'Add effect…').onClick(() => {
+        // the picker's previews draw the token as it is now
+        this.effectRunner();
+        this.draw();
+        new EffectPicker(this.app, () => this.effectRunner(), (kind) => {
+          this.look.effects.push({ id: kind.id, target: kind.target, colour: kind.colour, strength: DEFAULT_STRENGTH });
+          changed();
+        }).open();
+      }))
+      .addButton((button) => button.setButtonText('Clear all').onClick(() => {
+        this.look.effects.length = 0;
+        changed();
+      }));
+    drawList();
   }
 
   private get vaultRings(): RingDesign[] {
@@ -677,6 +808,7 @@ export class RingStudio extends Modal {
       + "Apply turns this token's Atlas ring off, here and on its maps; turning it back on draws a second ring.");
     if (this.popOut) this.cutOut ??= hasTransparency(pixelsOf(this.subject.frames.first));
     this.warning.toggle(this.popOut && this.cutOut === false);
+    this.auraWarning.toggle(this.look.ringShare >= 1 && this.look.effects.some((effect) => effect.target === 'aura'));
   }
 
   private closeBackground(): void {
@@ -729,14 +861,26 @@ export class RingStudio extends Modal {
     }, { passive: false });
   }
 
-  /** Bakes the previews; a change while one bakes draws again once it's done. */
-  private draw(): void {
-    if (!this.large) return;
+  /**
+   * Bakes the previews; a change while one bakes draws again once it's done. `onlyTime`: nothing but the clock moved,
+   * so only the effects are drawn again, over the layers the runner holds.
+   */
+  private draw(onlyTime = false): void {
+    // closed: a draw now would make a runner nobody disposes
+    if (!this.large || this.closed) return;
+    if (this.look.effects.length) this.effectRunner();
+    const loop = this.runner && (({ times, step }) => times.length * step)(loopTimes(this.look, this.subject.frames, this.backgroundFrames));
+    const clock = this.runner ? { runner: this.runner, t: this.time % (loop || EFFECT_LOOP), loop: loop || EFFECT_LOOP } : undefined;
+    // a bake on its way shows the clock's next frame
+    if (onlyTime && this.drawing) return;
+    if (onlyTime && clock && this.layersSet && this.look.effects.length) return this.showBaked(clock.runner.render(this.look.effects, clock.t, clock.loop));
+    if (!onlyTime) this.layersSet = false;
     this.editor.redraw();
     if (this.drawing) return void (this.redraw = true);
     this.drawing = true;
-    void bakeSteps(this.look).then(({ baked, layer }) => {
-      this.large.getContext('2d')?.putImageData(baked, 0, 0);
+    void bakeSteps(this.look, true, clock).then(({ baked, layer }) => {
+      this.layersSet = Boolean(clock) && !this.redraw;
+      this.showBaked(baked);
       const { subject } = this.look;
       const fit = Math.min(this.original.width / subject.width, this.original.height / subject.height);
       const original = this.original.getContext('2d');
@@ -744,11 +888,9 @@ export class RingStudio extends Modal {
       original?.drawImage(subject, (this.original.width - subject.width * fit) / 2, (this.original.height - subject.height * fit) / 2, subject.width * fit, subject.height * fit);
       const masked = new OffscreenCanvas(BAKE_SIZE, BAKE_SIZE);
       masked.getContext('2d')?.putImageData(layer, 0, 0);
-      for (const [canvas, image] of [[this.layer, masked], [this.small, this.large]] as const) {
-        const context = canvas.getContext('2d');
-        context?.clearRect(0, 0, canvas.width, canvas.height);
-        context?.drawImage(image, 0, 0, canvas.width, canvas.height);
-      }
+      const context = this.layer.getContext('2d');
+      context?.clearRect(0, 0, this.layer.width, this.layer.height);
+      context?.drawImage(masked, 0, 0, this.layer.width, this.layer.height);
     }).catch((error) => {
       // closed while it baked, its subject is gone: nothing to say
       if (this.large.isConnected) console.error('Ring Studio: could not draw the preview', error);
@@ -759,6 +901,14 @@ export class RingStudio extends Modal {
         this.draw();
       }
     });
+  }
+
+  /** The token in the large preview, and at map size. */
+  private showBaked(baked: ImageData): void {
+    this.large.getContext('2d')?.putImageData(baked, 0, 0);
+    const context = this.small.getContext('2d');
+    context?.clearRect(0, 0, this.small.width, this.small.height);
+    context?.drawImage(this.large, 0, 0, this.small.width, this.small.height);
   }
 
   /**
@@ -773,10 +923,13 @@ export class RingStudio extends Modal {
   onClose(): void {
     // after the key that closed it: Esc is still on its way to the creator's listener
     window.setTimeout(() => { if (shown === this) shown = null; });
+    this.closed = true;
     this.editor?.destroy();
     this.contentEl.empty();
     this.subject.frames.close();
     this.closeBackground();
+    this.runner?.dispose();
+    this.runner = null;
   }
 }
 

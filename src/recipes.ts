@@ -2,6 +2,7 @@
 // keyed by the token image's path, with a copy of the subject and any custom mask beside them. Only type imports from Obsidian, so it is tested.
 import type { App, TFile } from 'obsidian';
 import type { Framing } from './bake.ts';
+import type { Effect } from './effects.ts';
 import { mimeOf } from './frames.ts';
 import { MASK_PRESETS, type MaskLine, type MaskPreset } from './masks.ts';
 
@@ -24,6 +25,8 @@ export interface Recipe {
   /** A custom mask's greyscale PNG's file name, beside the recipe. */
   maskImage?: string;
   framing: Framing;
+  /** In drawing order; missing in older recipes, read as none. */
+  effects?: Effect[];
 }
 
 /** A recipe's choices, without what ties it to a saved token image or its files. */

@@ -301,3 +301,33 @@
 .atlas-token-card[data-ring-studio-baked] .atlas-token-card__zoom {
   display: none;
 }
+
+/* Effects: a line each, its icon before its name */
+.ring-studio__effect .setting-item-name,
+.ring-studio__effect-suggestion {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.ring-studio__effect .ring-studio__icon,
+.ring-studio__effect-suggestion .ring-studio__icon {
+  display: flex;
+  color: var(--text-muted);
+}
+
+.ring-studio__effect-suggestion > div {
+  flex: 1;
+}
+
+/* only the focused row plays its preview */
+.ring-studio__effect-suggestion canvas {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  visibility: hidden;
+}
+
+.ring-studio__effect-suggestion.is-selected canvas {
+  visibility: visible;
+}

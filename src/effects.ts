@@ -113,11 +113,11 @@ export class EffectRunner {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
       for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+      // see-through until set: a texture never given pixels reads as opaque black
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       return t;
     };
     this.sources = { inside: texture(), ring: texture(), popOut: texture(), aura: texture(), empty: texture() };
-    gl.bindTexture(gl.TEXTURE_2D, this.sources.empty);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     gl.viewport(0, 0, size, size);
   }
 

@@ -1,4 +1,5 @@
-import { bakePixels, plainBand, subjectBox, type Framing, type Rgba, type Ring } from './bake.ts';
+import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, type Framing, type Rgba, type Ring } from './bake.ts';
+import { EFFECT_LOOP, type Effect, type EffectRunner } from './effects.ts';
 import { frameTimes, type Frames } from './frames.ts';
 import { maskPixels, type MaskPreset } from './masks.ts';
 import type { RingDesign } from './ring-library.ts';
@@ -20,6 +21,15 @@ export interface Look {
   background: string | null;
   /** A picture, or the ring's own background (a Foundry ring set's `*-ring-bkg` frame), or null for none. */
   backgroundImage: ImageBitmap | 'ring' | null;
+  /** In drawing order; any makes the token a WebM. */
+  effects: Effect[];
+}
+
+/** Where the effects are drawn, and when: `t` ms into a loop of `loop` ms. */
+export interface EffectClock {
+  runner: EffectRunner;
+  t: number;
+  loop: number;
 }
 
 const ringImages = new Map<string, Promise<ImageBitmap>>();
@@ -66,8 +76,12 @@ async function backgroundAt(look: Look): Promise<string | Rgba | null> {
   return canvas.getImageData(0, 0, BAKE_SIZE, BAKE_SIZE);
 }
 
-/** Bakes the look on a 400 × 400 canvas: the token image, and the subject's own layer (inside the ring and where it pops out) for the Studio's step previews, unless `withLayer` is false. */
-export async function bakeSteps(look: Look, withLayer = true): Promise<{ baked: ImageData; layer: ImageData }> {
+/**
+ * Bakes the look on a 400 × 400 canvas: the token image, and the subject's own layer (inside the ring and where it pops
+ * out) for the Studio's step previews, unless `withLayer` is false. With a clock, its runner is given the layers (for
+ * the effect picker's previews too) and draws the look's effects.
+ */
+export async function bakeSteps(look: Look, withLayer = true, clock?: EffectClock): Promise<{ baked: ImageData; layer: ImageData }> {
   const canvas = context();
   const box = subjectBox(look.subject.width, look.subject.height, BAKE_SIZE, look.framing);
   canvas.drawImage(look.subject, box.x, box.y, box.width, box.height);
@@ -78,13 +92,20 @@ export async function bakeSteps(look: Look, withLayer = true): Promise<{ baked: 
   // the same bake with a see-through ring and no background leaves only what the subject gives
   const clearRing = { ...ring, pixels: { width: BAKE_SIZE, height: BAKE_SIZE, data: new Uint8ClampedArray(BAKE_SIZE * BAKE_SIZE * 4) } };
   if (withLayer) layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }));
-  baked.data.set(bakePixels({ ...layers, ring, background: await backgroundAt(look) }));
+  const split = bakeLayerPixels({ ...layers, ring, background: await backgroundAt(look) });
+  if (clock) clock.runner.setLayers(split, auraPixels(split, look.ringShare));
+  baked.data.set(clock && look.effects.length ? clock.runner.render(look.effects, clock.t, clock.loop).data : layOver(split.inside, split.ring, split.popOut));
   return { baked, layer };
 }
 
 /** Bakes the look on a 400 × 400 canvas. */
-export async function bakeImage(look: Look): Promise<ImageData> {
-  return (await bakeSteps(look, false)).baked;
+export async function bakeImage(look: Look, clock?: EffectClock): Promise<ImageData> {
+  return (await bakeSteps(look, false, clock)).baked;
+}
+
+/** The loop a look's frames are baked over (`frameTimes`): its animated layers' and its effects' own. */
+export function loopTimes(look: Look, subject: Frames, background: Frames | null): { times: number[]; step: number } {
+  return frameTimes([subject.duration, background?.duration ?? 0, look.effects.length ? EFFECT_LOOP : 0]);
 }
 
 /** The baked look as a transparent WebP, the token image Atlas keeps as it is. */
@@ -95,17 +116,20 @@ export async function bakeWebp(look: Look): Promise<Blob> {
 }
 
 /**
- * The look with an animated subject or background as a looping WebM (ADR 0007): every frame baked first, then played
+ * The look with an animated subject or background, or effects, as a looping WebM (ADR 0007): every frame baked first, then played
  * into a `MediaRecorder` at its time, so a slow bake can't stretch the video. Recording takes as long as the loop.
  * `progress` hears the share done, baking then recording.
  */
-export async function bakeWebm(look: Look, subject: Frames, background: Frames | null, progress: (share: number) => void = () => undefined): Promise<Blob> {
-  const { times, step } = frameTimes([subject.duration, background?.duration ?? 0]);
+export async function bakeWebm(
+  look: Look, subject: Frames, background: Frames | null, runner: EffectRunner | null, progress: (share: number) => void = () => undefined,
+): Promise<Blob> {
+  const { times, step } = loopTimes(look, subject, background);
+  const loop = times.length * step;
   const baked: ImageBitmap[] = [];
   try {
     for (const t of times) {
       const frame = { ...look, subject: await subject.at(t), backgroundImage: background ? await background.at(t) : look.backgroundImage };
-      baked.push(await createImageBitmap(await bakeImage(frame)));
+      baked.push(await createImageBitmap(await bakeImage(frame, runner ? { runner, t, loop } : undefined)));
       progress((baked.length / times.length) * 0.5);
     }
     return await record(baked, step, (share) => progress(0.5 + share * 0.5));
