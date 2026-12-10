@@ -293,17 +293,11 @@
 }
 
 
-/* a card showing a bake: its crop is held (src/atlas/internals.ts), so the zoom row gives way to a note */
+/* a card showing a bake: its crop is held (src/atlas/internals.ts), so its zoom row goes */
 .atlas-token-card[data-ring-studio-baked] .atlas-token-card__image {
   cursor: default;
 }
 
-.atlas-token-card[data-ring-studio-baked] .atlas-token-card__zoom > * {
+.atlas-token-card[data-ring-studio-baked] .atlas-token-card__zoom {
   display: none;
-}
-
-.atlas-token-card[data-ring-studio-baked] .atlas-token-card__zoom::after {
-  content: 'Framed in Ring Studio';
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
 }
