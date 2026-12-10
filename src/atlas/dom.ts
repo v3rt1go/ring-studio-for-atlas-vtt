@@ -15,6 +15,8 @@ export const CREATOR = {
   /** Create token's image sources; Edit token has none. */
   source: '.atlas-token-creator__source',
   card: '.atlas-token-card.atlas-token-card--token',
+  /** The card's picture and its buttons; dragging, wheeling and double-clicking it move the crop. */
+  cardArt: '.atlas-token-card__art',
   /** Shows the card's picture as a CSS `background-image`. */
   cardImage: '.atlas-token-card__image',
   cardName: '.atlas-token-card__name',

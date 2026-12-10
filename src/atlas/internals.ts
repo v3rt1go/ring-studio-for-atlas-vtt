@@ -133,9 +133,20 @@ function readCard(card: HTMLElement): CreatorCard {
 
 const nameOf = (el: Element): HTMLInputElement | null => el.querySelector(CREATOR.cardName);
 
+/** The baked images `give` dropped, as Atlas keeps them in its `preview.file`: a card made from one shows a bake. */
+const given = new WeakSet<File>();
+
+/**
+ * Marks a card showing a bake (styles.css shows a note in place of its zoom row). Its crop is held: with the Atlas ring
+ * off, Atlas cuts the image to a moved crop on save, which shifts the bake and loses its recipe (docs/design.md).
+ */
+const BAKED_CARD = 'data-ring-studio-baked';
+
 function drop(target: Element, image: Blob, name: string): void {
   const data = new DataTransfer();
-  data.items.add(new File([image], `${name}.${image.type === 'video/webm' ? 'webm' : 'webp'}`, { type: image.type || 'image/webp' }));
+  const file = new File([image], `${name}.${image.type === 'video/webm' ? 'webm' : 'webp'}`, { type: image.type || 'image/webp' });
+  given.add(file);
+  data.items.add(file);
   target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
 }
 
@@ -217,15 +228,28 @@ export function addToCreatorCards(make: (card: () => CreatorCard) => HTMLElement
         let element = placed.get(card);
         if (!element) placed.set(card, (element = make(() => readCard(card))));
         if (ring.nextElementSibling !== element) ring.after(element);
+        const file = cardFile(card);
+        card.toggleAttribute(BAKED_CARD, Boolean(file && given.has(file)));
       }
     }
   };
+  // before Atlas' own handlers see them; the card's select and remove buttons still work, and the wheel still scrolls the grid
+  const holdCrop = (event: Event): void => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(`[${BAKED_CARD}] ${CREATOR.cardArt}`) && !target.closest('button')) event.stopPropagation();
+  };
+  const held = ['pointerdown', 'dblclick', 'wheel'];
+  for (const type of held) document.addEventListener(type, holdCrop, true);
   const observer = new MutationObserver(scan);
   observer.observe(document.body, { childList: true, subtree: true });
   scan();
   return () => {
     observer.disconnect();
-    for (const element of placed.values()) element.remove();
+    for (const type of held) document.removeEventListener(type, holdCrop, true);
+    for (const [card, element] of placed) {
+      element.remove();
+      card.removeAttribute(BAKED_CARD);
+    }
     placed.clear();
   };
 }
