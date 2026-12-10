@@ -137,7 +137,7 @@ const nameOf = (el: Element): HTMLInputElement | null => el.querySelector(CREATO
 const given = new WeakSet<File>();
 
 /**
- * Marks a card showing a bake (styles.css shows a note in place of its zoom row). Its crop is held: with the Atlas ring
+ * Marks a card showing a bake (styles.css hides its zoom row). Its crop is held: with the Atlas ring
  * off, Atlas cuts the image to a moved crop on save, which shifts the bake and loses its recipe (docs/design.md).
  */
 const BAKED_CARD = 'data-ring-studio-baked';

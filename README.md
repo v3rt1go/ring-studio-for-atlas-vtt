@@ -62,7 +62,7 @@ A token that has a recipe always opens as it was baked.
 
 1. In Atlas, open **Create token** or **Edit token**. Each token card has a **Ring Studio** button next to its *Token ring* switch.
 2. Click it. The Studio opens with the card's image as the **subject**.
-3. Set up the token (each step is described below), then click **Apply**. The new image appears on the card, which then says "Framed in Ring Studio": move and zoom the token in Ring Studio, not on the card. **Download** saves the same image to your computer instead, without changing the card.
+3. Set up the token (each step is described below), then click **Apply**. The new image appears on the card; until you click **Create** or **Update**, move and zoom the token in Ring Studio, not on the card. **Download** saves the same image to your computer instead, without changing the card.
 4. Click Atlas' own **Create** or **Update** to save the token, as usual.
 
 Placed tokens that use the image get the new picture, and Ring Studio switches their Atlas ring off. If you switch the Atlas ring back on later, Atlas draws its ring around the baked one, so you get two rings.
