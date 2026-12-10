@@ -113,6 +113,41 @@ export function layOver(...layers: Float64Array[]): Uint8ClampedArray {
   return out;
 }
 
+/**
+ * The Aura target's shape, 0–1 a pixel: the token's outline grown out into the margin past the ring, fading to none at
+ * the margin's width from it and at the canvas' edge, and none on the token itself. None at ring share 1: no margin.
+ */
+export function auraPixels({ inside, ring, popOut }: LayerPixels, ringShare: number): Float32Array {
+  const size = Math.sqrt(inside.length / 4);
+  const margin = ((1 - ringShare) * size) / 2;
+  const aura = new Float32Array(size * size);
+  if (margin <= 0) return aura;
+  const alpha = aura.map((_, i) => 1 - (1 - inside[i * 4 + 3]) * (1 - ring[i * 4 + 3]) * (1 - popOut[i * 4 + 3]));
+  // distance to the token in px, near enough: a chamfer transform, forward then back
+  const d = alpha.map((a) => (a >= 0.5 ? 0 : Infinity));
+  const near = (i: number, nx: number, ny: number, cost: number): void => {
+    if (nx >= 0 && nx < size && ny >= 0 && ny < size) d[i] = Math.min(d[i], d[ny * size + nx] + cost);
+  };
+  // dy 1: the pixels before, left and above; -1: after, right and below
+  const pass = (y: number, x: number, dy: number): void => {
+    const i = y * size + x;
+    near(i, x - dy, y, 1);
+    near(i, x, y - dy, 1);
+    near(i, x - 1, y - dy, Math.SQRT2);
+    near(i, x + 1, y - dy, Math.SQRT2);
+  };
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) pass(y, x, 1);
+  for (let y = size - 1; y >= 0; y--) for (let x = size - 1; x >= 0; x--) pass(y, x, -1);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const edge = Math.min(x, y, size - 1 - x, size - 1 - y);
+      aura[i] = Math.max(0, Math.min(1 - d[i] / margin, edge / margin, 1)) * (1 - alpha[i]);
+    }
+  }
+  return aura;
+}
+
 /** Bakes the layers into one image: `bakeLayerPixels` laid over each other. */
 export function bakePixels(layers: BakeLayers): Uint8ClampedArray {
   const { inside, ring, popOut } = bakeLayerPixels(layers);

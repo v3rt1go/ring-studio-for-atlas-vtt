@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
+import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
 import { maskPixels, paintStroke } from './masks.ts';
 
 // A 100 × 100 canvas: at ring share 0.8 the plain band's outer edge is 40 px from the centre (50, 50).
@@ -99,6 +99,20 @@ test('the bake splits into layers an effect can fill: Ring only the band, Inside
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 12), RED);
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 87), RING);
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 70), RED);
+});
+
+test('the Aura is the token\'s outline grown into the margin: none on the token, fading out, none at the edge or at ring share 1', () => {
+  const look = { subject: flat([255, 0, 0, 255]), mask: maskPixels('none', SIZE), ring: PLAIN, ringColour: '#0000ff', background: null };
+  // ring share 0.8: the band's outer edge 10 px from the top
+  const aura = auraPixels(bakeLayerPixels({ ...look, ringShare: 0.8 }), 0.8);
+  const a = (x: number, y: number) => aura[y * SIZE + x];
+  assert.equal(a(50, 50), 0);
+  assert.equal(a(50, 12), 0);
+  assert.ok(a(50, 8) > a(50, 5) && a(50, 5) > a(50, 2) && a(50, 2) > 0);
+  assert.ok(a(50, 8) > 0.5);
+  assert.equal(a(50, 0), 0);
+  assert.equal(a(0, 0), 0);
+  assert.ok(auraPixels(bakeLayerPixels({ ...look, ring: plainBand(SIZE, 1), ringShare: 1 }), 1).every((v) => v === 0));
 });
 
 test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {
