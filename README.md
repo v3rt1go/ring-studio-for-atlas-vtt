@@ -103,6 +103,20 @@ The row shows the **Atlas ring**, a **plain band**, and the last three rings you
 - **Image**: an image filling the ring's circle. **Vault** lists the images in `Ring Studio/Backgrounds`, with a preview of each; **Upload** copies one from your computer into that folder. An animated background (GIF, animated WebP, WebM, MP4) makes an animated token, as an animated subject does.
 - **Ring set's**: the background that came with a Foundry ring set, if it has one.
 
+### Effects
+
+Animated effects baked into the token: Fire, Smoke, Fog, Lightning, Water, Ice, Acid, Poison, Rage, Radiant, Necrotic, Arcane, Psychic, Thunder and Force. **Add effect…** lists them, with a moving preview of your token on the one you are on. Each effect gets a line:
+
+- **Applies to**: **Ring** (only the ring), **Inside** (the background and the subject inside the ring), **Token** (all of it) or **Aura** (a glow out from the token, in the room left round the ring). Each effect starts on the one that suits it.
+- **Colour**: the effect's main colour; its other shades follow.
+- **Strength**: from a hint (0) to full (1).
+
+Add as many as you like, the same one twice too (Fire on the ring and Fire as an aura). They are drawn in their order, the later over the earlier; to reorder, remove one and add it again. **Clear all** removes them all.
+
+A token with any effect is saved as a looping WebM of about 1 to 2 MB, 4 seconds long, or as long as an animated subject or background (up to 10 seconds). Applying it records it in real time: keep Obsidian in front until it's done. Remove every effect and apply again to get a still WebP back.
+
+An aura needs room round the ring: at a ring share of 1 there is none, and the Studio says so.
+
 ### Framing
 
 Drag the large preview to move the subject. Scroll or pinch to zoom around the pointer, or use the zoom slider for small steps, or type the zoom in the box beside it. The small previews show the subject alone, the subject with the mask, and the token at map size.
@@ -224,6 +238,8 @@ Ring sets made for Foundry VTT are built the same way, so many work as they are.
 
 - The baked image is 400 × 400 px, because Atlas resizes still token images to 400 px. Large and bigger tokens are stretched from it.
 - An animated token loops for at most 10 seconds, and is recorded in real time while Obsidian is in front.
+- Atlas plays at most 16 different token videos at once on a desktop and 4 on a tablet; the others stop on the frame they show. Tokens using the same file count once. An effect makes a token a video, so on a busy map some effects may stand still.
+- An aura stays inside the 400 px image, in the room round the ring.
 - Pop-out stays inside the token's cell.
 - The mask is fixed to the ring, so frame the subject first.
 - Ring Studio is only tested on Obsidian desktop. It isn't tested with Obsidian Sync.
