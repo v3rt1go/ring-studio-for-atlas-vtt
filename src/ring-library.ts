@@ -149,6 +149,6 @@ export async function uploadRing(app: App, studioFolder: string, size: number, f
   const ring = await vaultRing(app, file, size);
   const what = found.kind === 'set'
     ? `Ring set: ${found.sizes} size${found.sizes === 1 ? '' : 's'}${found.backgrounds ? ', with backgrounds' : ''}.`
-    : `Ring found: inner edge ${found.inner.toFixed(2)} of the image.`;
+    : 'Ring found.';
   return { ring, message: `${what}${name === wanted ? '' : ` Saved as ${name}.`}` };
 }

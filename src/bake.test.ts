@@ -62,6 +62,16 @@ test('a ring\'s own opening is filled where it reaches past the inner circle, by
   assert.deepEqual(at(bakePixels({ ...layers, subject: flat([0, 0, 0, 0]), background: '#00ff00' }), 12, 12), [0, 255, 0, 255]);
 });
 
+test('a ring with an opening: the background fills the opening, not the circle halfway into the band', () => {
+  // a small square opening, and a see-through gap in the ring's art at (50, 25): inside the halfway circle (30 px), outside the opening
+  const opening = new Uint8Array(SIZE * SIZE);
+  for (let y = 35; y < 65; y++) opening.fill(1, y * SIZE + 35, y * SIZE + 65);
+  const ring = { pixels: flat([0, 0, 0, 0]), inner: 0.5, opening };
+  const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
+  assert.deepEqual(at(image, 50, 50), [0, 255, 0, 255]);
+  assert.deepEqual(at(image, 50, 25), CLEAR);
+});
+
 test('the ring image is tinted with the ring colour, as Atlas tints its ring', () => {
   const grey = { pixels: flat([128, 128, 128, 255]), inner: 0.5 }; // a ring image opaque over the whole canvas
   const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: grey, ringShare: 0.8, ringColour: '#ff8000', background: null });

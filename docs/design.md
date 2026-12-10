@@ -74,7 +74,7 @@ What baking costs:
 
 On a 400 × 400 canvas, ring centred, ring outer diameter `ring share × 400`, ring inner radius from the ring's definition:
 
-1. **Background**: a colour, an image, or nothing (the map shows through), clipped to a circle a little larger than the ring's inner edge, so it tucks under the ring.
+1. **Background**: a colour, an image, or nothing (the map shows through), clipped to the ring's opening grown two pixels under the ring; a ring with no closed opening (the plain band, a wreath open at the top), to the circle halfway into its band.
 2. **Subject, inside**: the subject at its zoom and offset, clipped to the ring's inner circle and to the ring's own opening where it has a closed one (below); the background fills that opening too.
 3. **Ring**: the ring image at the ring share; a colourable ring is tinted with the chosen colour.
 4. **Subject, popping out**: the same subject again, clipped to the pop-out mask and to the canvas.
@@ -121,7 +121,7 @@ How the baked image gets into the creator, without touching its state: as a drop
 - **Upload ring…**: a file picker taking one PNG or WebP, or one and its `.json`. What it is, by `uploadKind`:
   - image + a `.json` with at least one `*-ring` frame: a ring set; the line says "Ring set: 5 sizes, with backgrounds".
   - image alone, wider than 1.5 × its height: a ring set's sprite sheet without its `.json`: "This looks like a ring set; add its .json too", nothing imported.
-  - image alone with a ring in its transparency: a ring; its `.json` is written as for any vault ring; the line says "Ring found: inner edge 0.67 of the image" (inner radius over half the image's width).
+  - image alone with a ring in its transparency: a ring; its `.json` is written as for any vault ring; the line says "Ring found." (It gave the inner edge's radius until 2026-12-10: one bit of art poking into the opening, a star's tip, halved it, and nothing the user does needs it.)
   - anything else: a line saying so, nothing imported.
   The image (and the `.json`, as uploaded) is copied into the Rings folder under the image's name, or `name 1`, `name 2`… where a ring image or `.json` of that name is there already: nothing is overwritten. A PNG is saved as a WebP of the same size at quality 1, Chromium's lossless mode (a side over 16383 px stays PNG). Checked in Obsidian on a 1254 px ring: 720 KB to 504 KB, alpha exact, opaque pixels exact; see-through edge pixels shift colour by up to 8 levels (more where nearly invisible), because a canvas keeps colour premultiplied by alpha, which drawn on the map is at most about one level, and a ring set's `.json` then names the `.webp` in `meta.image`. Not Atlas' image optimizer: plugins can't reach it, and its token preset would shrink a sheet to 400 px and break its frames. An uploaded ring is chosen and becomes recent.
 - A ring that brings its own background (a ring set's `*-ring-bkg` for the token's size) gets a small badge in the corner of its thumbnail, in the row and in the picker.
@@ -167,6 +167,8 @@ Reported with a frame of wings, a skull and a pendant round an opening above the
 - **No closed opening** (a wreath open at the top): the old band of circles about the image's centre gives the inner edge.
 
 In the bake, every ring image's opening is found again on the canvas (grown two pixels under the ring) and the subject and background fill it as well as the inner circle, so an opening that is no circle about the centre is filled to its edge and art that reaches in (the skull's beak) stays in front. A ring with no closed opening bakes by its circle as before. Checked in Obsidian, old bake against new, at ring shares 0.6, 0.8 and 1: the plain band and the example ring set bake the same pixels, the Atlas ring within 2 levels on 30 pixels; the three sample rings lose a see-through gap of about 3 px between the subject and the band, which their measured inner circle left.
+
+The background, though, still tucked under the ring to the circle halfway between its inner and outer edges, which assumes a band that fills that circle. Tested 2026-12-10 on twelve uneven frames (third-party, not in git): where the outer edge is far out (wings, flowers, flames) the circle reached past the band, and the background showed below a frame's point and in the gaps beside its band. Now a ring with a closed opening clips the background to that opening (grown two pixels), and only a ring with none keeps the circle. With a ring with an opening the inner circle no longer decides anything in the bake: the subject's inside is the opening too, which always holds the circle. Checked, old against new at ring share 0.8 on every ring in the test vault: the Atlas ring within 5 levels on 354 pixels, the example ring set and the samples within 8 levels (under the band's nearly opaque edge); the background no longer shows past six of the twelve frames, nor through the Teal Wraith frame's glow outside its band.
 
 Not done: a `.json` written by 0.4.0 or earlier is kept (the user may have corrected it), so such a ring is measured again only once its `.json` is deleted; the README says so. The mask editor still shows the inner and outer circles, not the ring's art.
 
