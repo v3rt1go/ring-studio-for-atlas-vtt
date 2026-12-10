@@ -101,3 +101,29 @@ test('a custom mask is saved beside its recipe and loaded with it; a preset bake
   assert.equal(`Studio/${CUSTOM.maskImage}` in files || `Studio/Recipes/${CUSTOM.maskImage}` in files, false);
   assert.equal((await loadRecipe(app, 'Studio', image))?.mask, null);
 });
+
+test('a recipe\'s effects read back in order, the same effect twice included; an older recipe has none', () => {
+  const effects = [
+    { id: 'fire', target: 'ring' as const, colour: '#ff5a14', strength: 0.6 },
+    { id: 'fire', target: 'aura' as const, colour: '#3080ff', strength: 1 },
+  ];
+  assert.deepEqual(readRecipe(recipeText({ ...RECIPE, effects }), RECIPE.image)?.effects, effects);
+  assert.equal(readRecipe(recipeText(RECIPE), RECIPE.image)?.effects, undefined);
+});
+
+test('a recipe\'s bad effects are dropped and a strength past 0 to 1 is held to it, the recipe still read', () => {
+  const effects = [
+    { id: 'fire', target: 'ring', colour: '#ff5a14', strength: 1.5 },
+    { id: 'nope', target: 'ring', colour: '#ff5a14', strength: 0.6 },
+    { id: 'fire', target: 'floor', colour: '#ff5a14', strength: 0.6 },
+    { id: 'fire', target: 'inside', colour: 'red', strength: 0.6 },
+    { id: 'fire', target: 'inside', colour: '#00ff00', strength: 'lots' },
+    null,
+    { id: 'fire', target: 'token', colour: '#00ff00', strength: -1 },
+  ];
+  assert.deepEqual(readRecipe(JSON.stringify({ ...RECIPE, effects }), RECIPE.image)?.effects, [
+    { id: 'fire', target: 'ring', colour: '#ff5a14', strength: 1 },
+    { id: 'fire', target: 'token', colour: '#00ff00', strength: 0 },
+  ]);
+  assert.deepEqual(readRecipe(JSON.stringify({ ...RECIPE, effects: 'fire' }), RECIPE.image)?.effects, []);
+});

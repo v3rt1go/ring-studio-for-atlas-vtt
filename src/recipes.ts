@@ -2,7 +2,7 @@
 // keyed by the token image's path, with a copy of the subject and any custom mask beside them. Only type imports from Obsidian, so it is tested.
 import type { App, TFile } from 'obsidian';
 import type { Framing } from './bake.ts';
-import type { Effect } from './effects.ts';
+import { EFFECTS, TARGETS, type Effect } from './effects.ts';
 import { mimeOf } from './frames.ts';
 import { MASK_PRESETS, type MaskLine, type MaskPreset } from './masks.ts';
 
@@ -44,6 +44,16 @@ export function recipeText(recipe: Recipe): string {
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isColour = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
+/** A recipe's effects as checked: one of an unknown effect or target, or a bad colour or strength, is dropped; a strength held to 0 to 1. */
+function readEffects(value: unknown): Effect[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((e: Partial<Effect> | null) => (
+    typeof e === 'object' && e !== null && EFFECTS.some((kind) => kind.id === e.id) && TARGETS.includes(e.target as Effect['target'])
+      && isColour(e.colour) && isNumber(e.strength)
+      ? [{ id: e.id as string, target: e.target as Effect['target'], colour: e.colour, strength: Math.min(1, Math.max(0, e.strength)) }]
+      : []));
+}
+
 /** A recipe file's JSON, unchecked; null where it isn't JSON. */
 function parsed(text: string): Partial<Recipe> | null {
   try {
@@ -69,7 +79,8 @@ export function readRecipe(text: string, imagePath: string | null): Recipe | nul
     && typeof r.subject === 'string' && typeof r.ring === 'string' && isColour(r.ringColour) && isNumber(r.ringShare)
     && (r.background === null || isColour(r.background)) && (r.backgroundImage == null || typeof r.backgroundImage === 'string') && (MASK_PRESETS.includes(r.mask as MaskPreset) || custom)
     && typeof f === 'object' && f !== null && isNumber(f.zoom) && isNumber(f.x) && isNumber(f.y);
-  return valid ? (r as Recipe) : null;
+  if (!valid) return null;
+  return r.effects === undefined ? (r as Recipe) : { ...(r as Recipe), effects: readEffects(r.effects) };
 }
 
 /** Makes the folder and its parents when missing. */
