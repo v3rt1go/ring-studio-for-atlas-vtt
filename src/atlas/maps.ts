@@ -5,8 +5,6 @@
 export interface PlacedToken {
   imagePath?: string;
   showRing?: boolean;
-  /** Undefined or null draws the Atlas ring white. */
-  ringColor?: string | null;
 }
 
 export type PlacedTokens = Record<string, PlacedToken>;
@@ -21,18 +19,6 @@ function tokensOf(content: string): { data: unknown; tokens: PlacedTokens } | nu
   const objects = isRecord(data.state) ? data.state.objects : undefined;
   const tokens = isRecord(objects) ? objects.tokens : undefined;
   return isRecord(tokens) ? { data, tokens: tokens as PlacedTokens } : null;
-}
-
-/** The Atlas ring colour of the first token placed with `imagePath`, white where it has none; null when none is placed. */
-export function ringColourOf(tokens: PlacedTokens, imagePath: string): string | null {
-  const token = Object.values(tokens).find((placed) => placed.imagePath === imagePath);
-  return token ? (token.ringColor ?? '#ffffff') : null;
-}
-
-/** `ringColourOf` the tokens of a map file. */
-export function ringColourIn(content: string, imagePath: string): string | null {
-  const map = tokensOf(content);
-  return map ? ringColourOf(map.tokens, imagePath) : null;
 }
 
 /** The map file with every token placed with `imagePath` given no Atlas ring; null when none of them changes. */

@@ -105,7 +105,7 @@ In the token creator (Create token and Edit token), each image tile ("card": its
 - Left: the live preview at map size and at a large size, over a checkered or map-like backdrop.
 - **Subject**: starts as the card's image; "Choose another image…" picks a file or a vault image. Edited tokens are saved cropped to the circle (`prepareSaveImage`), so the art outside the circle is gone; the Studio says so and asks for the original art when the image has no transparency. An **animated** subject (GIF, WebP, APNG; `keptArtOf`) can't be baked: the Studio's pop-out and Apply are disabled with "animated art can't be baked yet".
 - **No background removal** (ADR 0005): the user cuts the art out in another tool and chooses the result; the Subject row says so. Removed before 1.0, with the colour key and the AI removal it had.
-- **Ring**: thumbnails of the shipped rings, then the recent ones; "From the vault…" and "Upload ring…" (the ring picker, below). The colour starts from the Atlas ring colour of a token placed with the image (open maps first, then closed ones), else white: library tokens have no ring colour, only placed ones do.
+- **Ring**: thumbnails of the shipped rings, then the recent ones; "From the vault…" and "Upload ring…" (the ring picker, below). The colour starts at white (2026-12-10; it started from the Atlas ring colour of a token placed with the image, else the New tokens setting's colour, which multiplied a full-colour frame's art: a red tint turned every frame dark red). A ring drawn to be tinted gets its colour by hand. A token placed with an Atlas Ring Color and baked white then shows that colour as its band (ADR 0006); Default in Ring Color takes it away.
 - **Background**: none, colour, image (a vault image, picked like the subject's, covering the ring's circle), or the ring set's (a Foundry ring set's `*-ring-bkg`; nothing for a ring without one). The recipe keeps it as `backgroundImage`: a vault path, or `ring`.
 - **Pop-out**: a switch; when on, the mask presets as small pictures and Edit mask (the mask editor, below). A subject that isn't cut out gets an inline warning ("this image has no transparent background; pop-out will cover the ring") but can still be baked.
 - **Zoom and position**: a slider (0.5 to 3) for fine steps; in the large preview, scroll or pinch to zoom about the pointer, and drag to move.
@@ -143,8 +143,8 @@ The plugin's one setting: the folder in the vault for rings and recipes, any fol
 | Path | What |
 |---|---|
 | `src/atlas/dom.ts` | Creator names: `.atlas-token-creator`, `.atlas-token-creator__window`, `.atlas-token-ring-toggle`, the card, its image and its remove button |
-| `src/atlas/internals.ts` | `addToCreatorCards(make)`: the Studio button on every token card of Create token and Edit token; a card's `give(image)`: ring off and the drop in Edit token, the replacing drop in Create token; `placedRingColour`; `turnOffPlacedRings`, Ring Studio's own `setTokenRing(…, false)` |
-| `src/atlas/maps.ts` | Map files: a placed token's ring colour; tokens of an image with the ring off |
+| `src/atlas/internals.ts` | `addToCreatorCards(make)`: the Studio button on every token card of Create token and Edit token; a card's `give(image)`: ring off and the drop in Edit token, the replacing drop in Create token; `turnOffPlacedRings`, Ring Studio's own `setTokenRing(…, false)` |
+| `src/atlas/maps.ts` | Map files: tokens of an image with the ring off |
 | `src/animated.ts` | Animated subject detection, copied from Atlas (`THIRD_PARTY_NOTICES.md`) |
 | `src/main.ts` | The plugin: its setting, the Studio button, recipes kept with their token images |
 | `src/bake.ts` | The four layers on a canvas, to a WebP `Blob`; pure apart from the canvas |
@@ -206,7 +206,7 @@ Issues in `v3rt1go/tabletop-suite`, milestone "Ring Studio 0.4.0".
 | Art not cut out | Warn and allow; the user cuts the art out in another tool (ADR 0005) |
 | Rings shipped | Atlas ring (default) and the plain band; Foundry/SETT rings only in the test vault |
 | Ring share | Slider 0.6–1.0, default 0.8, in the recipe |
-| Ring colour | Starts from the token's Atlas ring colour |
+| Ring colour | Starts at white (2026-12-10; was the token's Atlas ring colour) |
 | Animated subject | Pop-out and Apply disabled |
 | Ring `.json` | Foundry ring set layout, written by us; generated from transparency when missing |
 | Atlas ring back on | Not guarded; the Studio says so |

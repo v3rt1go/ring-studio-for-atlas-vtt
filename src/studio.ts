@@ -530,7 +530,7 @@ export class RingStudio extends Modal {
       choose(design);
     }).open());
     drawRow();
-    new Setting(el).setName('Ring colour').setDesc("Starts from the token's Atlas ring colour.")
+    new Setting(el).setName('Ring colour').setDesc('Tints the whole ring. White leaves it as drawn.')
       .addColorPicker((picker) => picker.setValue(this.look.ringColour).onChange((value) => { this.look.ringColour = value; this.draw(); }));
     numberSlider(new Setting(el).setName('Ring share').setDesc("The ring's width in the token image."), 0.6, 1, this.look.ringShare, (value) => {
       this.look.ringShare = value;
