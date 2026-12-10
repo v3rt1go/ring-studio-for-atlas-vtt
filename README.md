@@ -151,7 +151,7 @@ The [`rings/`](rings/) folder of this repository has three rings to start with: 
 
 Any image with a transparent opening in the middle and a transparent outside works: a plain band, or a frame with wings, spikes or a pendant. Upload the image alone.
 
-Ring Studio finds the ring by its transparency. It centres the token on the ring's opening, keeps the whole frame (nothing past the band is cut off) and fills the opening with the subject, whatever the opening's shape. It writes the `.json` for you and shows where it found the inner edge, for example "Ring found: inner edge 0.67 of the image". A ring that isn't closed all round, such as a wreath open at the top, is found by its band of mostly opaque circles around the image's centre.
+Ring Studio finds the ring by its transparency. It centres the token on the ring's opening, keeps the whole frame (nothing past the band is cut off) and fills the opening with the subject, whatever the opening's shape. It writes the `.json` for you and says "Ring found." The background fills the opening and stays inside the frame. A ring that isn't closed all round, such as a wreath open at the top, is found by its band of mostly opaque circles around the image's centre.
 
 A frame with art far outside its opening leaves less room for the subject. Raise **Ring share** to make the token bigger.
 

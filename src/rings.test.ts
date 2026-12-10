@@ -151,10 +151,8 @@ test('an upload with a file that is not a ring file: nothing found', () => {
   assert.deepEqual(uploadKind({ frames: {} }, blank(8, 8)), { kind: 'none' });
 });
 
-test('an image alone with a ring in it: a ring, its inner edge as a share of the image', () => {
-  const found = uploadKind(undefined, plainBand(100, 0.8).pixels);
-  assert.equal(found.kind, 'ring');
-  near((found as { inner: number }).inner, 0.68, 0.02); // inner edge 34 px of 50
+test('an image alone with a ring in it: a ring', () => {
+  assert.deepEqual(uploadKind(undefined, plainBand(100, 0.8).pixels), { kind: 'ring' });
 });
 
 test('a wide image alone is a ring set\'s sprite sheet without its ring file; a square one with no ring is nothing', () => {

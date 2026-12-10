@@ -69,8 +69,9 @@ export function bakePixels({ subject, mask, ring, ringShare, ringColour, backgro
       const g = ring.pixels.data.subarray(i * 4, i * 4 + 4);
       const sa = s[3] / 255;
       px.fill(0);
-      // the background tucks under the ring, halfway into the band
-      const tuck = Math.max(cover(r, (inner + outer) / 2), open);
+      // the background fills the ring's opening, grown under it; a ring with none, it tucks halfway into the band. The
+      // circle would show past a frame whose art doesn't fill it (flourishes, gaps beside the band)
+      const tuck = ring.opening ? open : cover(r, (inner + outer) / 2);
       if (back) over(px, back[0], back[1], back[2], tuck);
       if (backImage) over(px, backImage[i * 4], backImage[i * 4 + 1], backImage[i * 4 + 2], (backImage[i * 4 + 3] / 255) * tuck);
       over(px, s[0], s[1], s[2], sa * insideRing * (1 - popOut));

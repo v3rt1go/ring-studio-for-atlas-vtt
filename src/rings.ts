@@ -198,8 +198,7 @@ export function recentRings(recent: readonly string[], used: string | null, vaul
 /** What an uploaded ring is (docs/design.md, "Ring picker"): a ring set by its ring file, else a ring by its transparency. */
 export type UploadKind =
   | { kind: 'set'; sizes: number; backgrounds: boolean }
-  /** Its inner edge, as a share of the image's half width. */
-  | { kind: 'ring'; inner: number }
+  | { kind: 'ring' }
   /** A wide image alone: a ring set's sprite sheet without its ring file. */
   | { kind: 'sheet' }
   | { kind: 'none' };
@@ -213,8 +212,7 @@ export function uploadKind(json: unknown, pixels: Rgba): UploadKind {
     return sizes ? { kind: 'set', sizes, backgrounds } : { kind: 'none' };
   }
   if (pixels.width > 1.5 * pixels.height) return { kind: 'sheet' };
-  const edges = ringEdges(pixels);
-  return edges ? { kind: 'ring', inner: edges.inner / (Math.min(pixels.width, pixels.height) / 2) } : { kind: 'none' };
+  return ringEdges(pixels) ? { kind: 'ring' } : { kind: 'none' };
 }
 
 /** `name`, else `name 1`, `name 2`… : the first that isn't `taken`. */
