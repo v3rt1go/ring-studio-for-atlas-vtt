@@ -252,7 +252,7 @@ class EffectPicker extends FuzzySuggestModal<EffectKind> {
 
   constructor(app: App, private readonly runner: () => EffectRunner, private readonly chosen: (kind: EffectKind) => void, private readonly closed: () => void) {
     super(app);
-    this.modalEl.addClass('ring-studio-over');
+    this.containerEl.addClass('ring-studio-over');
     this.setPlaceholder('Choose an effect');
   }
 
