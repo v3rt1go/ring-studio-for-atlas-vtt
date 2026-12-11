@@ -110,6 +110,18 @@
   border-radius: var(--radius-s);
 }
 
+.ring-studio__previews.is-dark :is(.ring-studio__large, .ring-studio__small) {
+  background: #000;
+}
+
+.ring-studio__backdrop {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
 .ring-studio__large {
   width: 280px;
   height: 280px;

@@ -88,13 +88,15 @@ test('a brush stroke inside the ring\'s inner edge lifts the subject over ring a
   assert.deepEqual(at(bakePixels({ ...layers, mask }), 50, 40), RED);
 });
 
-test('the bake splits into layers an effect can fill: Ring only the band, Inside only the opening, pop-out only the mask', () => {
+test('the bake splits into layers an effect can fill: Ring only the band, Inside only the opening, pop-out only the mask over the ring', () => {
   const { inside, ring, popOut } = bakeLayerPixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
   const alpha = (layer: Float64Array, x: number, y: number) => layer[(y * SIZE + x) * 4 + 3];
   // (50, 12) on the band, top: popping out; (50, 87) on the band, bottom; (50, 50) the opening, below the mask's line; (50, 7) past the band
   assert.deepEqual([12, 87, 50, 7].map((y) => alpha(ring, 50, y)), [1, 1, 0, 0]);
   assert.deepEqual([12, 87, 70, 7].map((y) => alpha(inside, 50, y)), [0, 0, 1, 0]);
   assert.deepEqual([7, 12, 87, 70].map((y) => alpha(popOut, 50, y)), [1, 1, 0, 0]);
+  // (50, 30) in the clear opening, in the mask: Inside's, so an Inside effect covers the whole subject there
+  assert.deepEqual([alpha(inside, 50, 30), alpha(popOut, 50, 30)], [1, 0]);
   // laid over each other they are the bake
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 12), RED);
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 87), RING);

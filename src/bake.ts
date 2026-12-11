@@ -60,7 +60,8 @@ export interface LayerPixels {
 /**
  * Bakes the layers (docs/design.md, "Layers, bottom to top"), into the buffers given (a bake a frame makes 15 MB of
  * layers otherwise) or new ones: background and subject inside the ring, ring, subject in
- * the pop-out mask. Where the mask covers the inside of the ring the subject is drawn once, so no seam.
+ * the pop-out mask where there is ring to pop out over. Inside the ring's clear opening the masked subject stays in the
+ * Inside layer, so an Inside effect covers all of it. Each pixel's subject is drawn once, so no seam.
  */
 export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, background }: BakeLayers, into?: LayerPixels): LayerPixels {
   const size = subject.width;
@@ -84,19 +85,21 @@ export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, ba
       const s = subject.data.subarray(i * 4, i * 4 + 4);
       const g = ring.pixels.data.subarray(i * 4, i * 4 + 4);
       const sa = s[3] / 255;
+      // the mask's share that goes over the ring: all of it outside the opening, only where the ring has art inside it
+      const onTop = popOut * (1 - insideRing * (1 - g[3] / 255));
       px.fill(0);
       // the background fills the ring's opening, grown under it; a ring with none, it tucks halfway into the band. The
       // circle would show past a frame whose art doesn't fill it (flourishes, gaps beside the band)
       const tuck = ring.opening ? open : cover(r, (inner + outer) / 2);
       if (back) over(px, back[0], back[1], back[2], tuck);
       if (backImage) over(px, backImage[i * 4], backImage[i * 4 + 1], backImage[i * 4 + 2], (backImage[i * 4 + 3] / 255) * tuck);
-      over(px, s[0], s[1], s[2], sa * insideRing * (1 - popOut));
+      over(px, s[0], s[1], s[2], sa * (insideRing + popOut * (1 - insideRing) - onTop));
       put(layers.inside, i);
       px.fill(0);
       over(px, (g[0] * tint[0]) / 255, (g[1] * tint[1]) / 255, (g[2] * tint[2]) / 255, g[3] / 255);
       put(layers.ring, i);
       px.fill(0);
-      over(px, s[0], s[1], s[2], sa * popOut);
+      over(px, s[0], s[1], s[2], sa * onTop);
       put(layers.popOut, i);
     }
   }

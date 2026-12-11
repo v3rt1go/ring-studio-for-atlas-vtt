@@ -1,4 +1,4 @@
-import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, setIcon, Setting, type App, type TFile, type ToggleComponent } from 'obsidian';
+import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, setIcon, Setting, ToggleComponent, type App, type TFile } from 'obsidian';
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import { hasTransparency } from './background.ts';
 import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, loopTimes, type Look } from './bake-webp.ts';
@@ -435,6 +435,8 @@ export class RingStudio extends Modal {
     this.original = step('Subject', 'The subject as given');
     this.layer = step('Masked', 'The subject inside the ring and where it pops out');
     this.small = step('Map size', 'Preview at map size');
+    const backdrop = previews.createEl('label', { cls: 'ring-studio__backdrop', text: 'Black backdrop' });
+    new ToggleComponent(backdrop).setTooltip('Shows auras and glows against black').onChange((dark) => previews.toggleClass('is-dark', dark));
     this.editor = new MaskEditor(previews, this.mask, () => this.look, () => this.setMask(), () => {
       this.editor.close();
       this.setMask();
