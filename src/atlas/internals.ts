@@ -1,10 +1,13 @@
 // Every reach into Atlas VTT's internals is in this file: Atlas has no official calls for these.
 // Each one checks what it finds and gives up quietly when an Atlas release has changed it.
-import type { App, EventRef } from 'obsidian';
+import type { App } from 'obsidian';
+import { filesIn } from '../vault.ts';
 import { CREATOR } from './dom.ts';
 import { mapWithoutRing, type PlacedToken, type PlacedTokens } from './maps.ts';
 
 const ATLAS_MAP_VIEW = 'atlas-vtt';
+/** Where Atlas keeps its maps, a constant in Atlas' code (not a setting). */
+const ATLAS_FOLDER = 'atlas-vtt';
 
 /** One card of the token creator, read when asked: React may have redrawn it since. */
 export interface CreatorCard {
@@ -42,7 +45,7 @@ async function until<T>(found: () => T | null | undefined | false): Promise<T | 
 }
 
 const imageUrlOf = (card: Element): string | null =>
-  /^url\("(.+)"\)$/.exec((card.querySelector(CREATOR.cardImage) as HTMLElement | null)?.style.backgroundImage ?? '')?.[1] ?? null;
+  /^url\("(.+)"\)$/.exec(card.querySelector<HTMLElement>(CREATOR.cardImage)?.style.backgroundImage ?? '')?.[1] ?? null;
 
 /** The fiber of a DOM element React drew, or nothing. */
 function fiberOf(el: Element): ReactFiber | undefined {
@@ -268,10 +271,13 @@ function openMapStores(app: App): MapStore[] {
   });
 }
 
-/** The map files no open map holds. */
+/**
+ * The map files in Atlas' folder that no open map holds. Atlas 0.23.0 makes every map under `atlas-vtt/collections/`;
+ * shortcut: a map moved outside `atlas-vtt/` is missed while closed, so a token on it keeps Atlas' ring until switched off by hand.
+ */
 function closedMaps(app: App) {
   const open = new Set(openMapStores(app).map((store) => store.getState().mapPath));
-  return app.vault.getFiles().filter((file) => file.extension === 'atlasmap' && !open.has(file.path));
+  return filesIn(app, ATLAS_FOLDER).filter((file) => file.extension === 'atlasmap' && !open.has(file.path));
 }
 
 /**
