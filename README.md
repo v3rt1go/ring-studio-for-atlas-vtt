@@ -62,7 +62,7 @@ Upload any ring image with a transparent opening, or a Foundry ring set (the she
 - Tokens are 400 × 400 px. Large and bigger tokens are stretched from that.
 - Animated tokens loop for up to 10 seconds and are recorded in real time: keep Obsidian in front while one bakes.
 - Atlas plays at most 16 different token videos at once (4 on a tablet); the rest freeze. Effects make a token a video, so on a busy map some may stand still.
-- An aura needs room around the ring: at a ring share of 1 there is none.
+- An aura glows in the room round the art: the higher the ring share, the less it shows.
 - Pop-out stays inside the token's cell, and the mask stays with the ring, so frame the art first.
 - Switching Atlas' ring back on draws a second ring around the baked one.
 

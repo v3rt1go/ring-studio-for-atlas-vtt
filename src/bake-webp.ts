@@ -110,7 +110,7 @@ export async function bakeSteps(look: Look, withLayer = true, clock?: EffectCloc
   const background = await backgroundAt(look);
   if (withLayer) layer.data.set(bakePixels({ ...layers, ring: clearRing, background: null }, layerBuffers()));
   const split = bakeLayerPixels({ ...layers, ring, background }, layerBuffers());
-  if (clock) clock.runner.setLayers(split, clock.aura ? auraPixels(split, look.ringShare) : null);
+  if (clock) clock.runner.setLayers(split, clock.aura ? auraPixels(split) : null);
   baked.data.set(clock && look.effects.length ? clock.runner.render(look.effects, clock.t, clock.loop).data : layOver(split.inside, split.ring, split.popOut));
   return { baked, layer };
 }

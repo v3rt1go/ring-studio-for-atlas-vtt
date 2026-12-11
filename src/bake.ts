@@ -121,13 +121,12 @@ export function layOver(...layers: Float64Array[]): Uint8ClampedArray {
 /**
  * The Aura target's shape, 0–1 a pixel: the token's outline grown out into the room round it, fading to none at a tenth
  * of the canvas from it and at the canvas' edge, and none on the token itself. The reach is the room the art leaves,
- * not the ring share's: a frame narrower than its share (wings, a pendant) has room at its sides. None at ring share 1.
+ * not the ring share's: a frame narrower than its share (wings, a pendant) has room at its sides.
  */
-export function auraPixels({ inside, ring, popOut }: LayerPixels, ringShare: number): Float32Array {
+export function auraPixels({ inside, ring, popOut }: LayerPixels): Float32Array {
   const size = Math.sqrt(inside.length / 4);
   const reach = size / 10;
   const aura = new Float32Array(size * size);
-  if (ringShare >= 1) return aura;
   const alpha = aura.map((_, i) => 1 - (1 - inside[i * 4 + 3]) * (1 - ring[i * 4 + 3]) * (1 - popOut[i * 4 + 3]));
   // distance to the token in px, near enough: a chamfer transform, forward then back
   const d = alpha.map((a) => (a >= 0.5 ? 0 : Infinity));

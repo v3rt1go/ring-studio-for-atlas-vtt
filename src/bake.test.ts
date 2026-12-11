@@ -103,10 +103,10 @@ test('the bake splits into layers an effect can fill: Ring only the band, Inside
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 70), RED);
 });
 
-test('the Aura is the token\'s outline grown into the margin: none on the token, fading out, none at the edge or at ring share 1', () => {
+test('the Aura is the token\'s outline grown into the margin: none on the token, fading out, none at the edge', () => {
   const look = { subject: flat([255, 0, 0, 255]), mask: maskPixels('none', SIZE), ring: PLAIN, ringColour: '#0000ff', background: null };
   // ring share 0.8: the band's outer edge 10 px from the top
-  const aura = auraPixels(bakeLayerPixels({ ...look, ringShare: 0.8 }), 0.8);
+  const aura = auraPixels(bakeLayerPixels({ ...look, ringShare: 0.8 }));
   const a = (x: number, y: number) => aura[y * SIZE + x];
   assert.equal(a(50, 50), 0);
   assert.equal(a(50, 12), 0);
@@ -114,13 +114,12 @@ test('the Aura is the token\'s outline grown into the margin: none on the token,
   assert.ok(a(50, 8) > 0.5);
   assert.equal(a(50, 0), 0);
   assert.equal(a(0, 0), 0);
-  assert.ok(auraPixels(bakeLayerPixels({ ...look, ring: plainBand(SIZE, 1), ringShare: 1 }), 1).every((v) => v === 0));
 });
 
 test('the Aura reaches into the room the art leaves, not only the ring share\'s margin', () => {
   // a ring drawn at 0.6 of the canvas, the share set at 0.95: 20 px of room past the band, though the share leaves 2.5
   const look = { subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: plainBand(SIZE, 0.6), ringColour: '#0000ff', background: null, ringShare: 0.95 };
-  const aura = auraPixels(bakeLayerPixels(look), 0.95);
+  const aura = auraPixels(bakeLayerPixels(look));
   assert.ok(aura[17 * SIZE + 50] > 0.5);
 });
 

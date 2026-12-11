@@ -345,7 +345,6 @@ export class RingStudio extends Modal {
   /** Shown in the note's place while an animated token bakes. */
   private progress!: { el: HTMLElement; label: HTMLElement; bar: HTMLProgressElement };
   private warning!: HTMLElement;
-  private auraWarning!: HTMLElement;
   /** Draws the effects, and the effect picker's previews; made when first needed, lost when the Studio closes. */
   private runner: EffectRunner | null = null;
   /** The previews' clock in ms, which the effects are drawn at. */
@@ -684,7 +683,6 @@ export class RingStudio extends Modal {
   private addEffectControls(el: HTMLElement): void {
     new Setting(el).setName('Effects').setDesc('Animated, drawn in this order, the later over the earlier. Any effect makes the token a looping WebM.');
     const list = el.createDiv({ cls: 'ring-studio__effects' });
-    this.auraWarning = el.createEl('p', { cls: 'ring-studio__warning mod-warning', text: 'Aura needs room: lower Ring share.' });
     const changed = (): void => {
       drawList();
       this.showState();
@@ -831,7 +829,6 @@ export class RingStudio extends Modal {
       + "Apply turns this token's Atlas ring off, here and on its maps; turning it back on draws a second ring.");
     if (this.popOut) this.cutOut ??= hasTransparency(pixelsOf(this.subject.frames.first));
     this.warning.toggle(this.popOut && this.cutOut === false);
-    this.auraWarning.toggle(this.look.ringShare >= 1 && this.look.effects.some((effect) => effect.target === 'aura'));
   }
 
   private closeBackground(): void {
