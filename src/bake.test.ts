@@ -117,6 +117,13 @@ test('the Aura is the token\'s outline grown into the margin: none on the token,
   assert.ok(auraPixels(bakeLayerPixels({ ...look, ring: plainBand(SIZE, 1), ringShare: 1 }), 1).every((v) => v === 0));
 });
 
+test('the Aura reaches into the room the art leaves, not only the ring share\'s margin', () => {
+  // a ring drawn at 0.6 of the canvas, the share set at 0.95: 20 px of room past the band, though the share leaves 2.5
+  const look = { subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: plainBand(SIZE, 0.6), ringColour: '#0000ff', background: null, ringShare: 0.95 };
+  const aura = auraPixels(bakeLayerPixels(look), 0.95);
+  assert.ok(aura[17 * SIZE + 50] > 0.5);
+});
+
 test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {
   assert.deepEqual(subjectBox(200, 100, 400, { zoom: 1, x: 0, y: 0 }), { x: 0, y: 100, width: 400, height: 200 });
   assert.deepEqual(subjectBox(200, 100, 400, { zoom: 2, x: 0.1, y: -0.1 }), { x: -160, y: -40, width: 800, height: 400 });
