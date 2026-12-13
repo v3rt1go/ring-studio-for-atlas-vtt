@@ -273,7 +273,7 @@ class EffectPicker extends FuzzySuggestModal<EffectKind> {
   }
 
   onOpen(): void {
-    super.onOpen();
+    void super.onOpen();
     void this.play();
   }
 
