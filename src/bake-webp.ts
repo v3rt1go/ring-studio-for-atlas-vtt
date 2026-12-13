@@ -143,12 +143,17 @@ export async function bakeWebm(
   const { times, step } = loopTimes(look, subject, background);
   const loop = times.length * step;
   const baked: ImageBitmap[] = [];
+  // still layers are baked once; then each frame only runs the effects over the layers the runner holds (about 1 ms)
+  const still = runner && look.effects.length && !subject.duration && !background?.duration;
   try {
-    for (const t of times) {
+    for (const [i, t] of times.entries()) {
       const frame = { ...look, subject: await subject.at(t), backgroundImage: background ? await background.at(t) : look.backgroundImage };
       const aura = look.effects.some((effect) => effect.target === 'aura');
-      baked.push(await createImageBitmap(await bakeImage(frame, runner ? { runner, t, loop, aura } : undefined)));
+      const pixels = still && i > 0 ? runner.render(look.effects, t, loop) : await bakeImage(frame, runner ? { runner, t, loop, aura } : undefined);
+      baked.push(await createImageBitmap(pixels));
       progress((baked.length / times.length) * 0.5);
+      // a turn for the page to draw the progress bar: the bake runs on the main thread
+      await new Promise((resolve) => window.setTimeout(resolve));
     }
     return await record(baked, step, (share) => progress(0.5 + share * 0.5));
   } finally {
