@@ -152,8 +152,9 @@ export async function bakeWebm(
       const pixels = still && i > 0 ? runner.render(look.effects, t, loop) : await bakeImage(frame, runner ? { runner, t, loop, aura } : undefined);
       baked.push(await createImageBitmap(pixels));
       progress((baked.length / times.length) * 0.5);
-      // a turn for the page to draw the progress bar: the bake runs on the main thread
-      await new Promise((resolve) => window.setTimeout(resolve));
+      // a turn for the page to draw the progress bar: the bake runs on the main thread. Not on still art: it takes ~0.1 s,
+      // and a Studio change let in meanwhile would swap the runner's layers under the frames still to come
+      if (!still) await new Promise((resolve) => window.setTimeout(resolve));
     }
     return await record(baked, step, (share) => progress(0.5 + share * 0.5));
   } finally {
