@@ -323,6 +323,11 @@
 }
 
 /* Effects: a line each, its icon before its name */
+/* room between the last effect and the line above Add effect… */
+.ring-studio__effects:not(:empty) {
+  padding-bottom: var(--size-4-3);
+}
+
 .ring-studio__effect .setting-item-name,
 .ring-studio__effect-suggestion {
   display: flex;
