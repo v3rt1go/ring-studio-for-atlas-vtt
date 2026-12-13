@@ -2,7 +2,7 @@
 
 Foundry-style token rings for [Atlas VTT](https://github.com/atlas-vtt/atlas-vtt). Put your token art in a ring, give it a background, and let a head or an axe break out over the frame. Animated art stays animated.
 
-![Six tokens made in Ring Studio, the top three animated](docs/img/tokens.webp)
+![Six tokens made in Ring Studio, the top three animated](assets/tokens.webp)
 
 A community plugin. Not made, endorsed or supported by Atlas VTT.
 
@@ -29,23 +29,23 @@ For three more rings (Aged brass, Brushed silver, Forged steel), click **Downloa
 
 Open Create token or Edit token in Atlas and click **Ring Studio** on a token. Set it up, click **Apply**, then save the token with Atlas' Create or Update as usual. **Download** saves the image to your computer instead.
 
-![The Ring Studio over Atlas' Create token](docs/img/studio.png)
+![The Ring Studio over Atlas' Create token](assets/studio.png)
 
 **Preview.** Drag to move the art, scroll or pinch to zoom. Underneath: the art as given, the art with its mask, and the token at map size.
 
-![The preview and its three small steps](docs/img/area-preview.png)
+![The preview and its three small steps](assets/area-preview.png)
 
 **Subject and ring.** Upload or pick the art (it's kept in `Ring Studio/Subjects`). The ring row has the Atlas ring, the plain band and the last rings you used; **Vault** lists the rest. **Ring colour** tints the ring, and **Ring share** sets how much of the cell it fills.
 
-![The ring row](docs/img/area-ring.png)
+![The ring row](assets/area-ring.png)
 
 **Background, zoom and pop-out.** Pop-out draws the art over the ring on the side you pick. It needs art with a transparent background: Ring Studio doesn't remove backgrounds, so cut the art out in another tool first.
 
-![Background, Zoom and Pop-out](docs/img/area-look.png)
+![Background, Zoom and Pop-out](assets/area-look.png)
 
 **Mask editor.** For a custom pop-out: move and turn a line, paint with a brush, or draw a polygon. `[` and `]` change the brush size, `X` swaps paint and erase, `Cmd/Ctrl+Z` undoes.
 
-![The mask editor](docs/img/area-mask.png)
+![The mask editor](assets/area-mask.png)
 
 **Effects.** **Add effect…** lists them, with a moving preview of your token. Each one gets a target (Ring, Inside, Token or Aura), a colour and a strength. Stack as many as you like; later ones draw over earlier ones. A token with effects is saved as a looping WebM of 1 to 2 MB.
 
@@ -53,7 +53,7 @@ Open Create token or Edit token in Atlas and click **Ring Studio** on a token. S
 
 ## Your own rings
 
-Upload any ring image with a transparent opening, or a Foundry ring set (the sheet and its `.json` together). Ring Studio finds the opening and writes the `.json` for you. Details, and how to make a ring set: [docs/rings.md](docs/rings.md).
+Upload any ring image with a transparent opening, or a Foundry ring set (the sheet and its `.json` together). Ring Studio finds the opening and writes the `.json` for you. Details, and how to make a ring set: [RINGS.md](RINGS.md).
 
 ## Limitations
 
@@ -74,4 +74,4 @@ It works offline. It goes online only to download the sample rings when you ask,
 
 ## Licence
 
-[AGPL-3.0](LICENSE). Includes the Atlas VTT token ring and code adapted from Atlas VTT (AGPL-3.0); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). How it's built: [docs/design.md](docs/design.md).
+[AGPL-3.0](LICENSE).

@@ -142,7 +142,7 @@ const blank = (width: number, height: number) => ({ width, height, data: new Uin
 test('an upload with a Foundry ring file is a ring set: its sizes and whether it brings backgrounds', () => {
   assert.deepEqual(uploadKind(FOUNDRY, blank(30, 10)), { kind: 'set', sizes: 2, backgrounds: true });
   // the README's example ring set is read as one
-  const example = JSON.parse(readFileSync(new URL('../docs/example-ring-set/example-rings.json', import.meta.url), 'utf8'));
+  const example = JSON.parse(readFileSync(new URL('../assets/example-ring-set/example-rings.json', import.meta.url), 'utf8'));
   assert.deepEqual(uploadKind(example, blank(30, 10)), { kind: 'set', sizes: 2, backgrounds: true });
   assert.deepEqual(uploadKind({ frames: { ring: { frame: { x: 0, y: 0, w: 8, h: 8 }, ringThickness: 0.1 } } }, blank(8, 8)), { kind: 'set', sizes: 1, backgrounds: false });
 });

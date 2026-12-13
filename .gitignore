@@ -3,3 +3,5 @@ node_modules/
 # Built by `npm run build`; Obsidian loads it from the plugin folder
 main.js
 data.json
+# Design notes, decisions and listing copy: kept locally, not published
+docs/
