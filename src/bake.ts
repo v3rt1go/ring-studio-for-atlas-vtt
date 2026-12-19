@@ -93,13 +93,17 @@ export function bakeLayerPixels({ subject, mask, ring, ringShare, ringColour, ba
       const tuck = ring.opening ? open : cover(r, (inner + outer) / 2);
       if (back) over(px, back[0], back[1], back[2], tuck);
       if (backImage) over(px, backImage[i * 4], backImage[i * 4 + 1], backImage[i * 4 + 2], (backImage[i * 4 + 3] / 255) * tuck);
-      over(px, s[0], s[1], s[2], sa * (insideRing + popOut * (1 - insideRing) - onTop));
+      const below = sa * (insideRing + popOut * (1 - insideRing) - onTop);
+      over(px, s[0], s[1], s[2], below);
       put(layers.inside, i);
       px.fill(0);
       over(px, (g[0] * tint[0]) / 255, (g[1] * tint[1]) / 255, (g[2] * tint[2]) / 255, g[3] / 255);
       put(layers.ring, i);
       px.fill(0);
-      over(px, s[0], s[1], s[2], sa * onTop);
+      // the part on top covers what the part below left uncovered, so the two together cover as the subject does: split
+      // as plain alphas they'd let light through (a hairline along the ring's soft edge)
+      const above = sa * onTop;
+      over(px, s[0], s[1], s[2], above > 0 ? above / (1 - below) : 0);
       put(layers.popOut, i);
     }
   }

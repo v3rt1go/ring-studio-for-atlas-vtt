@@ -51,6 +51,16 @@ test('no seam where the mask\'s edge crosses the inside of the ring', () => {
   assert.deepEqual(at(image, 30, 49), [128, 127, 0, 255]);
 });
 
+test('no see-through hairline where an opaque subject pops out over the ring\'s soft edge', () => {
+  // the subject split across Inside and pop-out, the half-transparent ring between them: each part alone lets light through
+  const opening = new Uint8Array(SIZE * SIZE).fill(1);
+  const subject = flat([255, 0, 0, 255]);
+  for (const ring of [{ pixels: flat([255, 255, 255, 128]), inner: 0.5, opening }, PLAIN]) {
+    const image = bakePixels({ subject, mask: maskPixels('all', SIZE), ring, ringShare: 0.8, ringColour: '#0000ff', background: null });
+    for (let i = 0; i < SIZE * SIZE; i++) if (image[i * 4 + 3] > 0) assert.equal(image[i * 4 + 3], 255);
+  }
+});
+
 test('a ring\'s own opening is filled where it reaches past the inner circle, by the subject and the background', () => {
   // a see-through ring image: only the opening says where the subject may be
   const opening = new Uint8Array(SIZE * SIZE);
