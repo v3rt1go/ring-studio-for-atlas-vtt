@@ -15,36 +15,36 @@ const LOOK: RecipeLook = {
   effects: [{ id: 'fire', target: 'aura', colour: '#ff7a1a', strength: 0.6 }],
 };
 
-test('a preset written and read back is the same look', () => {
+void test('a preset written and read back is the same look', () => {
   assert.deepEqual(readPreset(recipeText(LOOK)), LOOK);
 });
 
-test('a preset keeps a painted mask as its cut line: no mask image needed', () => {
+void test('a preset keeps a painted mask as its cut line: no mask image needed', () => {
   const custom = { ...LOOK, mask: 'custom' as const, maskLine: { angle: 0.2, offset: -0.1, softness: 0.05 } };
   assert.deepEqual(readPreset(recipeText(custom)), custom);
   assert.equal(readPreset(JSON.stringify({ ...LOOK, mask: 'custom' })), null);
 });
 
-test('a recipe copied in as a preset loses what tied it to its token, and anything else not a look', () => {
+void test('a recipe copied in as a preset loses what tied it to its token, and anything else not a look', () => {
   const recipe = { ...LOOK, image: 'atlas-vtt/assets/a.webp', subject: 'a.subject.png', maskImage: 'a.mask.png', imageSize: 400, note: 'x' };
   assert.deepEqual(readPreset(JSON.stringify(recipe)), LOOK);
 });
 
-test('a preset that is no good is left out', () => {
+void test('a preset that is no good is left out', () => {
   assert.equal(readPreset('not json'), null);
   assert.equal(readPreset('null'), null);
   assert.equal(readPreset('5'), null);
   assert.equal(readPreset(JSON.stringify({ ...LOOK, ringShare: 'wide' })), null);
 });
 
-test('a preset name must work as a file name', () => {
+void test('a preset name must work as a file name', () => {
   assert.equal(presetNameProblem('Goblin raiders'), null);
   assert.notEqual(presetNameProblem('  '), null);
   assert.notEqual(presetNameProblem('a/b'), null);
   assert.notEqual(presetNameProblem('.hidden'), null);
 });
 
-test('presets are saved in the Presets folder and listed from it by name', async () => {
+void test('presets are saved in the Presets folder and listed from it by name', async () => {
   const files: Record<string, string> = {};
   const fileAt = (path: string) => (path in files ? { path, basename: path.split('/').pop()!.replace(/\.json$/, ''), extension: path.split('.').pop() } : null);
   const app = {

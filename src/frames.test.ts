@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { frameTimes, LONGEST } from './frames.ts';
 
-test('frame times run across the longest layer at about 20 a second, at most 10 s, and none for stills', () => {
+void test('frame times run across the longest layer at about 20 a second, at most 10 s, and none for stills', () => {
   assert.deepEqual(frameTimes([0, 0]), { times: [], step: 0 });
   // a 1 s GIF: 20 frames of 50 ms
   const gif = frameTimes([1000, 0]);

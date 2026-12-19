@@ -5,7 +5,7 @@ import { fillPolygon, legacyMaskOf, lineMask, maskPixels, paintStroke, PRESET_LI
 // Each preset on a 4 × 4 canvas, row by row: 1 where the subject pops out over the ring.
 const rows = (mask: Uint8Array) => Array.from({ length: 4 }, (_, y) => Array.from(mask.subarray(y * 4, y * 4 + 4), (v) => (v === 255 ? 1 : v)).join(''));
 
-test('pop-out mask presets', () => {
+void test('pop-out mask presets', () => {
   assert.deepEqual(rows(maskPixels('top', 4)), ['1111', '1111', '0000', '0000']);
   assert.deepEqual(rows(maskPixels('bottom', 4)), ['0000', '0000', '1111', '1111']);
   assert.deepEqual(rows(maskPixels('left', 4)), ['1100', '1100', '1100', '1100']);
@@ -17,11 +17,11 @@ test('pop-out mask presets', () => {
   assert.deepEqual(rows(maskPixels('none', 4)), ['0000', '0000', '0000', '0000']);
 });
 
-test('the shown presets are cut lines: each line mask is its preset', () => {
+void test('the shown presets are cut lines: each line mask is its preset', () => {
   for (const preset of ['top', 'bottom', 'left', 'right', 'all'] as const) assert.deepEqual(lineMask(PRESET_LINES[preset], 4), maskPixels(preset, 4), preset);
 });
 
-test('a line mask from position, angle and softness', () => {
+void test('a line mask from position, angle and softness', () => {
   // moved down a quarter of the canvas: three rows of four pop out
   assert.deepEqual(rows(lineMask({ angle: 0, offset: -0.25, softness: 0 }, 4)), ['1111', '1111', '1111', '0000']);
   // turned a quarter clockwise from top: pops out on the right
@@ -34,7 +34,7 @@ test('a line mask from position, angle and softness', () => {
 // Brush strokes on a 20 × 20 mask; pixel (x, y) is mask[y * 20 + x], its centre at (x + 0.5, y + 0.5).
 const at = (mask: Uint8Array, x: number, y: number) => mask[y * 20 + x];
 
-test('a paint stroke fills its path; an erase stroke clears it', () => {
+void test('a paint stroke fills its path; an erase stroke clears it', () => {
   const mask = new Uint8Array(400);
   paintStroke(mask, 20, { x: 2.5, y: 2.5 }, { x: 16.5, y: 2.5 }, { radius: 1.5, softness: 0, erase: false });
   assert.deepEqual([at(mask, 2, 2), at(mask, 9, 2), at(mask, 16, 2), at(mask, 9, 4), at(mask, 18, 2)], [255, 255, 255, 0, 0]);
@@ -42,7 +42,7 @@ test('a paint stroke fills its path; an erase stroke clears it', () => {
   assert.deepEqual([at(mask, 9, 2), at(mask, 2, 2)], [0, 255]);
 });
 
-test('a soft brush feathers its edge, and a stroke over the same place does not build it up', () => {
+void test('a soft brush feathers its edge, and a stroke over the same place does not build it up', () => {
   const mask = new Uint8Array(400);
   const soft = { radius: 4, softness: 1, erase: false };
   paintStroke(mask, 20, { x: 10.5, y: 10.5 }, { x: 10.5, y: 10.5 }, soft);
@@ -56,7 +56,7 @@ test('a soft brush feathers its edge, and a stroke over the same place does not 
   assert.deepEqual([at(mask, 10, 10), at(mask, 12, 10), at(mask, 15, 10)], [0, 127, 255]);
 });
 
-test('a polygon fills inside, antialiases its edge, raises only when painting and lowers when erasing', () => {
+void test('a polygon fills inside, antialiases its edge, raises only when painting and lowers when erasing', () => {
   // a square over the middle 2 × 2 pixels of a 4 × 4 canvas, its right edge halfway through a column
   const mask = new Uint8Array(16);
   mask[0] = 200;
@@ -76,7 +76,7 @@ test('a polygon fills inside, antialiases its edge, raises only when painting an
   assert.ok(empty.every((v) => v === 0));
 });
 
-test('an older top-left or top-right mask is told by its pixels, until they change', () => {
+void test('an older top-left or top-right mask is told by its pixels, until they change', () => {
   assert.equal(legacyMaskOf(maskPixels('top-left', 8), 8), 'top-left');
   assert.equal(legacyMaskOf(maskPixels('top-right', 8), 8), 'top-right');
   assert.equal(legacyMaskOf(lineMask(PRESET_LINES.top, 8), 8), undefined);

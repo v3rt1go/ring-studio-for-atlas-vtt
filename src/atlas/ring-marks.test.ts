@@ -25,20 +25,20 @@ function group(token: MarkedToken): TokenGroup & FakeGraphics {
 const baked = (path: string): string | null => (path === 'goblin.webp' ? '#ffffff' : null);
 const band = (g: FakeGraphics): FakeGraphics | null => g.getChildByLabel(MARK_LABEL) as FakeGraphics | null;
 
-test('a baked token with its own Ring Color gets a band in it, at the ring\'s outer edge', () => {
+void test('a baked token with its own Ring Color gets a band in it, at the ring\'s outer edge', () => {
   const g = group({ imagePath: 'goblin.webp', showRing: false, ringColor: '#ff0000' });
   assert.equal(syncMarks([g], baked), true);
   assert.deepEqual(band(g)?.drawn, { radius: 34, width: 2, color: 0xff0000, alignment: 0.5 });
 });
 
-test('no band where Atlas draws its own ring, Ring Studio did not bake the image, or the colour is the baked one', () => {
+void test('no band where Atlas draws its own ring, Ring Studio did not bake the image, or the colour is the baked one', () => {
   assert.equal(markColour({ imagePath: 'goblin.webp', showRing: true, ringColor: '#ff0000' }, baked), null);
   assert.equal(markColour({ imagePath: 'orc.webp', showRing: false, ringColor: '#ff0000' }, baked), null);
   assert.equal(markColour({ imagePath: 'goblin.webp', showRing: false, ringColor: '#FFFFFF' }, baked), null);
   assert.equal(markColour({ imagePath: 'goblin.webp', showRing: false }, baked), null);
 });
 
-test('one band, redrawn when the colour changes and gone with Default', () => {
+void test('one band, redrawn when the colour changes and gone with Default', () => {
   const token: MarkedToken = { imagePath: 'goblin.webp', showRing: false, ringColor: '#ff0000' };
   const g = group(token);
   syncMarks([g], baked);

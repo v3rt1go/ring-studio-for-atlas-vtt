@@ -13,7 +13,7 @@ const REACHES = [
   /getLeavesOfType\(/, // Atlas' views
 ];
 
-test('reaches into Atlas stay in src/atlas/', () => {
+void test('reaches into Atlas stay in src/atlas/', () => {
   const found: string[] = [];
   for (const file of readdirSync(SRC, { recursive: true, encoding: 'utf8' })) {
     if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file.startsWith('atlas/')) continue;

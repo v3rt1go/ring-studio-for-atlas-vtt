@@ -14,7 +14,7 @@ const RING = [0, 0, 255, 255]; // #0000ff
 const CLEAR = [0, 0, 0, 0];
 const PLAIN = plainBand(SIZE, 0.8);
 
-test('top mask: above the ring is the subject\'s, on the ring below the centre is the ring\'s', () => {
+void test('top mask: above the ring is the subject\'s, on the ring below the centre is the ring\'s', () => {
   const image = bakePixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: null });
   assert.deepEqual(at(image, 50, 7), RED); // past the ring, top: pops out
   assert.deepEqual(at(image, 50, 12), RED); // on the ring, top: over the ring
@@ -23,35 +23,35 @@ test('top mask: above the ring is the subject\'s, on the ring below the centre i
   assert.deepEqual(at(image, 50, 50), RED); // inside the ring
 });
 
-test('no mask: the subject stays inside the ring', () => {
+void test('no mask: the subject stays inside the ring', () => {
   const image = bakePixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('none', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: null });
   assert.deepEqual(at(image, 50, 12), RING);
   assert.deepEqual(at(image, 50, 7), CLEAR);
   assert.deepEqual(at(image, 50, 50), RED);
 });
 
-test('the background shows through a cut-out subject inside the ring, not past it', () => {
+void test('the background shows through a cut-out subject inside the ring, not past it', () => {
   const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('all', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
   assert.deepEqual(at(image, 50, 50), [0, 255, 0, 255]);
   assert.deepEqual(at(image, 50, 3), CLEAR);
   assert.deepEqual(at(image, 50, 12), RING);
 });
 
-test('a background image shows through a cut-out subject inside the ring, tucked under it, not past it', () => {
+void test('a background image shows through a cut-out subject inside the ring, tucked under it, not past it', () => {
   const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('all', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: flat([0, 255, 0, 255]) });
   assert.deepEqual(at(image, 50, 50), [0, 255, 0, 255]);
   assert.deepEqual(at(image, 50, 3), CLEAR);
   assert.deepEqual(at(image, 50, 12), RING);
 });
 
-test('no seam where the mask\'s edge crosses the inside of the ring', () => {
+void test('no seam where the mask\'s edge crosses the inside of the ring', () => {
   // half-transparent subject over a background: drawn twice it would be darker on one side of the line
   const image = bakePixels({ subject: flat([255, 0, 0, 128]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
   assert.deepEqual(at(image, 30, 49), at(image, 30, 50));
   assert.deepEqual(at(image, 30, 49), [128, 127, 0, 255]);
 });
 
-test('no see-through hairline where an opaque subject pops out over the ring\'s soft edge', () => {
+void test('no see-through hairline where an opaque subject pops out over the ring\'s soft edge', () => {
   // the subject split across Inside and pop-out, the half-transparent ring between them: each part alone lets light through
   const opening = new Uint8Array(SIZE * SIZE).fill(1);
   const subject = flat([255, 0, 0, 255]);
@@ -61,7 +61,7 @@ test('no see-through hairline where an opaque subject pops out over the ring\'s 
   }
 });
 
-test('a ring\'s own opening is filled where it reaches past the inner circle, by the subject and the background', () => {
+void test('a ring\'s own opening is filled where it reaches past the inner circle, by the subject and the background', () => {
   // a see-through ring image: only the opening says where the subject may be
   const opening = new Uint8Array(SIZE * SIZE);
   for (let y = 10; y < 90; y++) opening.fill(1, y * SIZE + 10, y * SIZE + 90); // a square, its corners past the inner circle
@@ -72,7 +72,7 @@ test('a ring\'s own opening is filled where it reaches past the inner circle, by
   assert.deepEqual(at(bakePixels({ ...layers, subject: flat([0, 0, 0, 0]), background: '#00ff00' }), 12, 12), [0, 255, 0, 255]);
 });
 
-test('a ring with an opening: the background fills the opening, not the circle halfway into the band', () => {
+void test('a ring with an opening: the background fills the opening, not the circle halfway into the band', () => {
   // a small square opening, and a see-through gap in the ring's art at (50, 25): inside the halfway circle (30 px), outside the opening
   const opening = new Uint8Array(SIZE * SIZE);
   for (let y = 35; y < 65; y++) opening.fill(1, y * SIZE + 35, y * SIZE + 65);
@@ -82,13 +82,13 @@ test('a ring with an opening: the background fills the opening, not the circle h
   assert.deepEqual(at(image, 50, 25), CLEAR);
 });
 
-test('the ring image is tinted with the ring colour, as Atlas tints its ring', () => {
+void test('the ring image is tinted with the ring colour, as Atlas tints its ring', () => {
   const grey = { pixels: flat([128, 128, 128, 255]), inner: 0.5 }; // a ring image opaque over the whole canvas
   const image = bakePixels({ subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: grey, ringShare: 0.8, ringColour: '#ff8000', background: null });
   assert.deepEqual(at(image, 50, 3), [128, 64, 0, 255]);
 });
 
-test('a brush stroke inside the ring\'s inner edge lifts the subject over ring art that reaches in there', () => {
+void test('a brush stroke inside the ring\'s inner edge lifts the subject over ring art that reaches in there', () => {
   // ring art opaque over the whole canvas, its measured inner edge 20 px out: (50, 40) is inside it, on the art
   const ring = { pixels: flat([255, 255, 255, 255]), inner: 0.5 };
   const layers = { subject: flat([255, 0, 0, 255]), ring, ringShare: 0.8, ringColour: '#0000ff', background: null };
@@ -98,7 +98,7 @@ test('a brush stroke inside the ring\'s inner edge lifts the subject over ring a
   assert.deepEqual(at(bakePixels({ ...layers, mask }), 50, 40), RED);
 });
 
-test('the bake splits into layers an effect can fill: Ring only the band, Inside only the opening, pop-out only the mask over the ring', () => {
+void test('the bake splits into layers an effect can fill: Ring only the band, Inside only the opening, pop-out only the mask over the ring', () => {
   const { inside, ring, popOut } = bakeLayerPixels({ subject: flat([255, 0, 0, 255]), mask: maskPixels('top', SIZE), ring: PLAIN, ringShare: 0.8, ringColour: '#0000ff', background: '#00ff00' });
   const alpha = (layer: Float64Array, x: number, y: number) => layer[(y * SIZE + x) * 4 + 3];
   // (50, 12) on the band, top: popping out; (50, 87) on the band, bottom; (50, 50) the opening, below the mask's line; (50, 7) past the band
@@ -113,7 +113,7 @@ test('the bake splits into layers an effect can fill: Ring only the band, Inside
   assert.deepEqual(at(layOver(inside, ring, popOut), 50, 70), RED);
 });
 
-test('the Aura is the token\'s outline grown into the margin: none on the token, fading out, none at the edge', () => {
+void test('the Aura is the token\'s outline grown into the margin: none on the token, fading out, none at the edge', () => {
   const look = { subject: flat([255, 0, 0, 255]), mask: maskPixels('none', SIZE), ring: PLAIN, ringColour: '#0000ff', background: null };
   // ring share 0.8: the band's outer edge 10 px from the top
   const aura = auraPixels(bakeLayerPixels({ ...look, ringShare: 0.8 }));
@@ -126,19 +126,19 @@ test('the Aura is the token\'s outline grown into the margin: none on the token,
   assert.equal(a(0, 0), 0);
 });
 
-test('the Aura reaches into the room the art leaves, not only the ring share\'s margin', () => {
+void test('the Aura reaches into the room the art leaves, not only the ring share\'s margin', () => {
   // a ring drawn at 0.6 of the canvas, the share set at 0.95: 20 px of room past the band, though the share leaves 2.5
   const look = { subject: flat([0, 0, 0, 0]), mask: maskPixels('none', SIZE), ring: plainBand(SIZE, 0.6), ringColour: '#0000ff', background: null, ringShare: 0.95 };
   const aura = auraPixels(bakeLayerPixels(look));
   assert.ok(aura[17 * SIZE + 50] > 0.5);
 });
 
-test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {
+void test('the subject fits the canvas by its longest side, then zooms about the centre and moves by its offset', () => {
   assert.deepEqual(subjectBox(200, 100, 400, { zoom: 1, x: 0, y: 0 }), { x: 0, y: 100, width: 400, height: 200 });
   assert.deepEqual(subjectBox(200, 100, 400, { zoom: 2, x: 0.1, y: -0.1 }), { x: -160, y: -40, width: 800, height: 400 });
 });
 
-test('zooming at a point keeps the subject under that point, within 0.5 to 3', () => {
+void test('zooming at a point keeps the subject under that point, within 0.5 to 3', () => {
   const before = subjectBox(400, 400, 400, { zoom: 1, x: 0, y: 0 });
   const after = subjectBox(400, 400, 400, zoomAt({ zoom: 1, x: 0, y: 0 }, 2, 0.25, 0.75));
   // the canvas point (100, 300) was a quarter in and three quarters down the subject, and still is
@@ -148,7 +148,7 @@ test('zooming at a point keeps the subject under that point, within 0.5 to 3', (
   assert.deepEqual(zoomAt({ zoom: 0.5, x: 0.1, y: 0 }, 0.5, 0, 0), { zoom: 0.5, x: 0.1, y: 0 });
 });
 
-test('clearTop moves a subject whose art starts above the canvas down to its top, and leaves one inside alone', () => {
+void test('clearTop moves a subject whose art starts above the canvas down to its top, and leaves one inside alone', () => {
   // 1 × 4, the top row see-through: fitted on 400 by height, rows are 100 px; zoom 2 puts the box at -200
   const subject = { width: 1, height: 4, data: new Uint8ClampedArray([0, 0, 0, 0, 9, 9, 9, 255, 9, 9, 9, 255, 9, 9, 9, 255]) };
   // art from row 1: at -200 + 200 = 0 already

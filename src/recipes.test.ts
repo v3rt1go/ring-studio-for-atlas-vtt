@@ -14,7 +14,7 @@ const RECIPE: Recipe = {
   framing: { zoom: 1.4, x: 0.05, y: -0.1 },
 };
 
-test('a look summed up as the Studio groups say it', () => {
+void test('a look summed up as the Studio groups say it', () => {
   assert.deepEqual(lookSummary({ ...RECIPE, backgroundImage: 'Ring Studio/Backgrounds/cave.webp', effects: [{ id: 'fire', target: 'ring', colour: '#ff6a00', strength: 0.6 }] }, 'Gold'), {
     subject: 'Zoom 1.40 · pop-out top-left',
     ring: 'Gold · 0.85 · #ffcc00',
@@ -26,17 +26,17 @@ test('a look summed up as the Studio groups say it', () => {
   });
 });
 
-test('a recipe written and read back is the same recipe', () => {
+void test('a recipe written and read back is the same recipe', () => {
   assert.deepEqual(readRecipe(recipeText(RECIPE), RECIPE.image), RECIPE);
 });
 
-test('a recipe with a background image reads back with it; one with a background image that is not a path is ignored', () => {
+void test('a recipe with a background image reads back with it; one with a background image that is not a path is ignored', () => {
   const withImage = { ...RECIPE, background: null, backgroundImage: 'Art/forest.webp' };
   assert.deepEqual(readRecipe(recipeText(withImage), RECIPE.image), withImage);
   assert.equal(readRecipe(JSON.stringify({ ...RECIPE, backgroundImage: 7 }), RECIPE.image), null);
 });
 
-test('a recipe whose token image is gone, or is another image\'s, is ignored', () => {
+void test('a recipe whose token image is gone, or is another image\'s, is ignored', () => {
   const text = recipeText(RECIPE);
   assert.equal(readRecipe(text, null), null);
   assert.equal(readRecipe(text, 'atlas-vtt/assets/Orc.webp'), null);
@@ -44,11 +44,11 @@ test('a recipe whose token image is gone, or is another image\'s, is ignored', (
   assert.equal(readRecipe('null', RECIPE.image), null);
 });
 
-test('a recipe outlives its token image being saved again: an older recipe\'s image size is dropped, not checked', () => {
+void test('a recipe outlives its token image being saved again: an older recipe\'s image size is dropped, not checked', () => {
   assert.deepEqual(readRecipe(JSON.stringify({ ...RECIPE, imageSize: 999 }), RECIPE.image), RECIPE);
 });
 
-test('a recipe is named after its token image\'s whole path, so images of the same name in two folders keep two', () => {
+void test('a recipe is named after its token image\'s whole path, so images of the same name in two folders keep two', () => {
   assert.notEqual(recipeName('a/goblin.webp'), recipeName('b/goblin.webp'));
   assert.doesNotMatch(recipeName('a/b c/goblin.webp'), /[/\\:*?"<>|#^[\]]/);
 });
@@ -72,7 +72,7 @@ function memoryApp(files: Record<string, string | ArrayBuffer>): App {
   } as unknown as App;
 }
 
-test('a recipe file that is not JSON is written over, and moved as it is', async () => {
+void test('a recipe file that is not JSON is written over, and moved as it is', async () => {
   const { image, subject: _, ...look } = RECIPE;
   const files: Record<string, string | ArrayBuffer> = { [image]: 'x'.repeat(10), [`Studio/Recipes/${recipeName(image)}.json`]: 'not json' };
   const app = memoryApp(files);
@@ -87,18 +87,18 @@ test('a recipe file that is not JSON is written over, and moved as it is', async
 
 const CUSTOM: Recipe = { ...RECIPE, mask: 'custom', maskLine: { angle: 0.3, offset: -0.1, softness: 0.05 }, maskImage: `${recipeName(RECIPE.image)}.mask.png` };
 
-test('a recipe with a custom mask reads back with its line and its mask image; one missing either is ignored', () => {
+void test('a recipe with a custom mask reads back with its line and its mask image; one missing either is ignored', () => {
   assert.deepEqual(readRecipe(recipeText(CUSTOM), CUSTOM.image), CUSTOM);
   const { maskImage: _, ...noImage } = CUSTOM;
   assert.equal(readRecipe(JSON.stringify(noImage), CUSTOM.image), null);
   assert.equal(readRecipe(JSON.stringify({ ...CUSTOM, maskLine: { angle: 0.3 } }), CUSTOM.image), null);
 });
 
-test('an older recipe with the top-left or top-right preset still reads', () => {
+void test('an older recipe with the top-left or top-right preset still reads', () => {
   for (const mask of ['top-left', 'top-right'] as const) assert.equal(readRecipe(recipeText({ ...RECIPE, mask }), RECIPE.image)?.mask, mask);
 });
 
-test('a custom mask is saved beside its recipe and loaded with it; a preset baked later removes it', async () => {
+void test('a custom mask is saved beside its recipe and loaded with it; a preset baked later removes it', async () => {
   const { image, subject: _, maskImage: __, ...look } = CUSTOM;
   const files: Record<string, string | ArrayBuffer> = { [image]: 'x'.repeat(10) };
   const app = memoryApp(files);
@@ -114,7 +114,7 @@ test('a custom mask is saved beside its recipe and loaded with it; a preset bake
   assert.equal((await loadRecipe(app, 'Studio', image))?.mask, null);
 });
 
-test('a recipe\'s effects read back in order, the same effect twice included; an older recipe has none', () => {
+void test('a recipe\'s effects read back in order, the same effect twice included; an older recipe has none', () => {
   const effects = [
     { id: 'fire', target: 'ring' as const, colour: '#ff5a14', strength: 0.6 },
     { id: 'fire', target: 'aura' as const, colour: '#3080ff', strength: 1 },
@@ -123,7 +123,7 @@ test('a recipe\'s effects read back in order, the same effect twice included; an
   assert.equal(readRecipe(recipeText(RECIPE), RECIPE.image)?.effects, undefined);
 });
 
-test('a recipe\'s bad effects are dropped and a strength past 0 to 1 is held to it, the recipe still read', () => {
+void test('a recipe\'s bad effects are dropped and a strength past 0 to 1 is held to it, the recipe still read', () => {
   const effects = [
     { id: 'fire', target: 'ring', colour: '#ff5a14', strength: 1.5 },
     { id: 'nope', target: 'ring', colour: '#ff5a14', strength: 0.6 },
