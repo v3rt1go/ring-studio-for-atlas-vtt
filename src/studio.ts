@@ -7,7 +7,7 @@ import { DEFAULT_STRENGTH, EFFECT_LOOP, EFFECTS, EffectRunner, type EffectKind, 
 import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, type Frames } from './frames.ts';
 import { MaskEditor, type CustomMask } from './mask-editor.ts';
 import { legacyMaskOf, lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
-import { presetFiles, presetNameProblem, presetPath, readPreset, savePreset } from './presets.ts';
+import { presetFiles, presetNameProblem, readPreset, savePreset } from './presets.ts';
 import { recipeText, type RecipeLook } from './recipes.ts';
 import { RINGS, type RingDesign } from './ring-library.ts';
 import { recentRings, ringBox } from './rings.ts';
@@ -17,6 +17,7 @@ import { filesIn } from './vault.ts';
 const MAP_SIZE = 70;
 const POP_OUT_PRESETS = Object.keys(PRESET_LINES) as ShownPreset[];
 const APPLIES_TO: Record<Target, string> = { ring: 'Ring', inside: 'Inside', token: 'Token', aura: 'Aura' };
+const effectName = (id: string): string => EFFECTS.find((kind) => kind.id === id)?.name ?? id;
 
 /** A subject ready to bake: its file and its frames (one for a still). */
 export interface Subject {
@@ -42,6 +43,11 @@ function download(file: Blob, name: string): void {
 function fileButtons(setting: Setting, upload: string, onUpload: () => void, vault: string, onVault: () => void): void {
   setting.addButton((button) => labelled(button, 'upload', 'Upload').setTooltip(upload).onClick(onUpload));
   setting.addButton((button) => labelled(button, 'vault', 'Vault').setTooltip(vault).onClick(onVault));
+}
+
+/** Sets the text only when it differs: the previews draw many times a second. */
+function showText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.setText(text);
 }
 
 /** A button's icon before its text. */
@@ -305,6 +311,57 @@ class EffectPicker extends FuzzySuggestModal<EffectKind> {
   }
 }
 
+/** A preset's picture in the preset picker, and its effects by name: the picture leaves them out. */
+interface PresetPreview {
+  image: ImageBitmap;
+  effects: string;
+}
+
+/** Preset: picks a saved look, filtered by typing, over the Ring Studio; each with the subject as that preset bakes it. */
+class PresetPicker extends FuzzySuggestModal<TFile> {
+  /** By path, each baked once while the picker is open: typing renders the rows again. */
+  private readonly previews = new Map<string, Promise<PresetPreview | null>>();
+
+  constructor(app: App, private readonly folder: string, private readonly preview: (file: TFile) => Promise<PresetPreview | null>, private readonly chosen: (file: TFile) => void) {
+    super(app);
+    this.containerEl.addClass('ring-studio-over');
+    this.setPlaceholder('Choose a preset');
+    this.emptyStateText = 'No presets yet. Close this and choose Save as preset….';
+  }
+
+  getItems(): TFile[] {
+    return presetFiles(this.app, this.folder);
+  }
+
+  getItemText(file: TFile): string {
+    return file.basename;
+  }
+
+  renderSuggestion(match: FuzzyMatch<TFile>, el: HTMLElement): void {
+    el.addClass('ring-studio__ring-suggestion', 'ring-studio__preset-suggestion');
+    const canvas = el.createEl('canvas', { cls: 'ring-studio__thumb', attr: { width: 112, height: 112, 'aria-hidden': 'true' } });
+    const text = el.createDiv();
+    super.renderSuggestion(match, text);
+    const note = text.createDiv({ cls: 'ring-studio__suggestion-note' });
+    const { path } = match.item;
+    if (!this.previews.has(path)) this.previews.set(path, this.preview(match.item).catch(() => null));
+    void this.previews.get(path)?.then((preview) => {
+      if (!preview) return void note.setText("Can't read this preset.");
+      canvas.getContext('2d')?.drawImage(preview.image, 0, 0, canvas.width, canvas.height);
+      if (preview.effects) note.setText(`Effects: ${preview.effects}`);
+    });
+  }
+
+  onClose(): void {
+    super.onClose();
+    void Promise.all(this.previews.values()).then((previews) => previews.forEach((preview) => preview?.image.close()));
+  }
+
+  onChooseItem(file: TFile): void {
+    this.chosen(file);
+  }
+}
+
 /** Save as preset…: a name for the look and what the preset keeps; `save` is false when it didn't save, so the name can change. */
 class SavePresetModal extends Modal {
   constructor(app: App, private readonly name: string, private readonly kept: [string, string][], private readonly save: (name: string) => Promise<boolean>) {
@@ -375,7 +432,12 @@ export class RingStudio extends Modal {
   private backgroundPath!: string | null;
   /** The settings, drawn again when a preset is applied. */
   private controls!: HTMLElement;
-  private presetSelect!: HTMLSelectElement;
+  /** The groups open, by title: kept while Obsidian runs, so the Studio opens again as it was left. */
+  private static readonly openGroups = new Set(['Ring']);
+  /** Each group's one-line summary of its settings, shown beside its title. */
+  private hints: (readonly [HTMLElement, () => string])[] = [];
+  private presetButton!: ButtonComponent;
+  private presetLabel!: HTMLElement;
   private savePresetButton!: ButtonComponent;
   /** The preset last applied or saved, and the look it gave (`lookKey`): the look changed since shows as "· changed". */
   private chosenPreset: { name: string; given: string } | null = null;
@@ -524,11 +586,44 @@ export class RingStudio extends Modal {
   /** The settings, drawn from the look as it is. */
   private drawControls(): void {
     this.controls.empty();
+    this.hints = [];
     this.addPresetControls(this.controls);
-    this.addSubjectSource(this.controls);
-    this.addRingControls(this.controls);
-    this.addEffectControls(this.controls);
-    this.addSubjectControls(this.controls);
+    const subject = this.group('user', 'Subject', () => `Zoom ${this.look.framing.zoom.toFixed(2)} · pop-out ${!this.popOut ? 'off' : this.mask.pixels ? 'custom' : this.maskPreset}${this.popOut && this.cutOut === false ? ' · not cut out' : ''}`);
+    this.addSubjectSource(subject);
+    this.addSubjectControls(subject);
+    this.addRingControls(this.group('circle', 'Ring', () => `${this.look.ring.name} · ${this.look.ringShare.toFixed(2)}`));
+    this.addBackgroundControls(this.group('paint-bucket', 'Background', () => this.backgroundText()));
+    this.addEffectControls(this.group('sparkles', 'Effects', () => this.effectsText()));
+    this.showHints();
+  }
+
+  /** A group of settings the user opens and closes, its title and summary always shown; returns where its settings go. */
+  private group(icon: string, title: string, hint: () => string): HTMLElement {
+    const details = this.controls.createEl('details', { cls: 'ring-studio__group' });
+    details.open = RingStudio.openGroups.has(title);
+    details.addEventListener('toggle', () => {
+      if (details.open) RingStudio.openGroups.add(title);
+      else RingStudio.openGroups.delete(title);
+    });
+    const summary = details.createEl('summary');
+    setIcon(summary.createSpan({ cls: 'ring-studio__icon' }), icon);
+    summary.createSpan({ cls: 'ring-studio__group-title', text: title });
+    this.hints.push([summary.createSpan({ cls: 'ring-studio__hint' }), hint]);
+    setIcon(summary.createSpan({ cls: 'ring-studio__icon ring-studio__chevron' }), 'chevron-right');
+    return details.createDiv({ cls: 'ring-studio__group-body' });
+  }
+
+  private showHints(): void {
+    for (const [el, hint] of this.hints) showText(el, hint());
+  }
+
+  private backgroundText(): string {
+    const { background, backgroundImage } = this.look;
+    return backgroundImage === 'ring' ? "The ring set's" : backgroundImage ? this.backgroundPath?.split('/').pop() ?? '' : background ? `Colour ${background}` : 'None';
+  }
+
+  private effectsText(withTarget = false): string {
+    return this.look.effects.map((effect) => effectName(effect.id) + (withTarget ? ` on ${APPLIES_TO[effect.target]}` : '')).join(', ') || 'None';
   }
 
   /** The look as a recipe or a preset keeps it: a vault ring and background image by path, a custom mask as its cut line. */
@@ -558,52 +653,58 @@ export class RingStudio extends Modal {
     return pixels ? legacyMaskOf(pixels, BAKE_SIZE) : undefined;
   }
 
-  /** Remembers the preset as giving the look as it is now (null forgets it), and lists the presets again. */
-  private markPreset(name: string | null): void {
-    this.chosenPreset = name === null ? null : { name, given: this.lookKey() };
-    this.listPresets();
-  }
-
-  /** Preset: a saved look to start from, the subject kept; Save as preset… keeps the look as it is. */
-  private addPresetControls(el: HTMLElement): void {
-    new Setting(el).setName('Preset').setDesc('Start from a saved look; the subject stays. Presets are kept in the Presets folder of the Ring Studio folder.')
-      .addDropdown((dropdown) => {
-        this.presetSelect = dropdown.selectEl;
-        this.presetSelect.setAttr('aria-label', 'Preset');
-        this.listPresets();
-        dropdown.onChange((path) => void this.applyPreset(path));
-      })
-      .addButton((button) => { this.savePresetButton = labelled(button, 'save', 'Save as preset…').onClick(() => this.savePreset()); });
-  }
-
-  /** The presets in the Preset menu, the chosen one selected. */
-  private listPresets(): void {
-    const select = this.presetSelect;
-    select.empty();
-    select.createEl('option', { text: 'None', value: '' });
-    for (const file of presetFiles(this.app, this.studioFolder)) select.createEl('option', { text: file.basename, value: file.path });
-    select.value = this.chosenPreset ? presetPath(this.studioFolder, this.chosenPreset.name) : '';
+  /** Remembers the preset as giving the look as it is now. */
+  private markPreset(name: string): void {
+    this.chosenPreset = { name, given: this.lookKey() };
     this.showPresetChanged();
   }
 
-  /** The chosen preset's name, marked once the look is no longer what it gave. */
-  private showPresetChanged(): void {
-    const option = this.presetSelect?.selectedOptions[0];
-    if (!this.chosenPreset || !option?.value) return;
-    option.text = this.lookKey() === this.chosenPreset.given ? this.chosenPreset.name : `${this.chosenPreset.name} · changed`;
+  /** Preset: a saved look to start from, picked with a picture of each, the subject kept; Save as preset… keeps the look as it is. */
+  private addPresetControls(el: HTMLElement): void {
+    const setting = new Setting(el).setName('Preset').setDesc('Start from a saved look; the subject stays. Presets are kept in the Presets folder of the Ring Studio folder.')
+      .addButton((button) => {
+        this.presetButton = labelled(button, 'palette', '').setTooltip('Choose a preset').onClick(() => new PresetPicker(
+          this.app, this.studioFolder, (file) => this.presetPreview(file), (file) => void this.applyPreset(file),
+        ).open());
+        this.presetLabel = button.buttonEl.lastElementChild as HTMLElement;
+      })
+      .addButton((button) => { this.savePresetButton = labelled(button, 'save', 'Save as preset…').onClick(() => this.savePreset()); });
+    setting.settingEl.addClass('ring-studio__preset');
+    this.showPresetChanged();
   }
 
-  /** Everything but the subject from the preset in that file, asking first where a mask was painted; None only forgets the preset, the look stays. */
-  private async applyPreset(path: string): Promise<void> {
-    if (!path) return this.markPreset(null);
-    const file = this.app.vault.getFileByPath(path);
-    const look = file && readPreset(await this.app.vault.read(file));
-    if (!file || !look) {
-      new Notice(`Ring Studio: can't read the preset ${path}.`);
-      return this.listPresets();
+  /** The chosen preset's name on its button, marked once the look is no longer what it gave. */
+  private showPresetChanged(): void {
+    const chosen = this.chosenPreset;
+    if (this.presetLabel) showText(this.presetLabel, !chosen ? 'Choose…' : this.lookKey() === chosen.given ? chosen.name : `${chosen.name} · changed`);
+  }
+
+  /** A preset's look on the subject's first frame, still, for the preset picker; its effects by name, as the picture has none. */
+  private async presetPreview(file: TFile): Promise<PresetPreview | null> {
+    const preset = readPreset(await this.app.vault.read(file));
+    if (!preset) return null;
+    const { ring, mask, maskLine, backgroundImage, effects, ...look } = preset;
+    const backgroundFile = backgroundImage && backgroundImage !== 'ring' ? this.app.vault.getFileByPath(backgroundImage) : null;
+    const background = backgroundFile && await loadFrames(new Blob([await this.app.vault.readBinary(backgroundFile)], { type: mimeOf(backgroundFile.extension) }));
+    try {
+      const { baked } = await bakeSteps({
+        ...look, subject: this.subject.frames.first, ring: this.rings.find((design) => design.id === ring) ?? this.rings[0], effects: [],
+        // a custom mask as its cut line, as applying the preset gives it
+        mask: mask === 'custom' ? lineMask(maskLine ?? PRESET_LINES.top, BAKE_SIZE) : mask,
+        backgroundImage: backgroundImage === 'ring' ? 'ring' : background?.first ?? null,
+      }, false);
+      return { image: await createImageBitmap(baked), effects: (effects ?? []).map((effect) => effectName(effect.id)).join(', ') };
+    } finally {
+      background?.close();
     }
+  }
+
+  /** Everything but the subject from the preset in that file, asking first where a mask was painted. */
+  private async applyPreset(file: TFile): Promise<void> {
+    const look = readPreset(await this.app.vault.read(file));
+    if (!look) return void new Notice(`Ring Studio: can't read the preset ${file.path}.`);
     if (this.mask.pixels && this.mask.painted
-      && !(await asked(this.app, 'Replace the painted mask?', `The ${file.basename} preset replaces the mask painted in the editor.`, 'Replace'))) return this.listPresets();
+      && !(await asked(this.app, 'Replace the painted mask?', `The ${file.basename} preset replaces the mask painted in the editor.`, 'Replace'))) return;
     // a background image no longer in the vault: none
     if (look.backgroundImage && look.backgroundImage !== 'ring' && !this.app.vault.getFileByPath(look.backgroundImage)) look.backgroundImage = null;
     this.editor.close();
@@ -620,14 +721,14 @@ export class RingStudio extends Modal {
 
   /** What a preset of the look as it is keeps, for Save as preset…. */
   private keptLines(): [string, string][] {
-    const { ring, ringColour, ringShare, background, backgroundImage, framing, effects } = this.look;
+    const { ring, ringColour, ringShare, framing } = this.look;
     const mask = this.legacyMask() ?? (this.mask.pixels ? 'custom, as its cut line' : this.maskPreset);
     return [
       ['Ring', ringColour.toLowerCase() === '#ffffff' ? ring.name : `${ring.name}, tinted ${ringColour}`],
       ['Ring share', ringShare.toFixed(2)],
-      ['Background', backgroundImage === 'ring' ? "The ring set's" : backgroundImage ? this.backgroundPath?.split('/').pop() ?? '' : background ? `Colour ${background}` : 'None'],
+      ['Background', this.backgroundText()],
       ['Pop-out', !this.popOut ? 'Off' : mask[0].toUpperCase() + mask.slice(1)],
-      ['Effects', effects.map((effect) => `${EFFECTS.find((kind) => kind.id === effect.id)?.name ?? effect.id} on ${APPLIES_TO[effect.target]}`).join(', ') || 'None'],
+      ['Effects', this.effectsText(true)],
       ['Framing', `Zoom ${framing.zoom.toFixed(2)}, position ${framing.x.toFixed(2)}, ${framing.y.toFixed(2)}`],
     ];
   }
@@ -740,7 +841,7 @@ export class RingStudio extends Modal {
       }
       await this.setSubject(file);
     })());
-    const subject = new Setting(el).setName('Subject').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.');
+    const subject = new Setting(el).setName('Image').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.');
     fileButtons(subject, 'Upload an image or a video into the Subjects folder', () => input.click(), 'Choose an image or a video from the Subjects folder', () => new VaultImagePicker(this.app, (file) => {
       void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: mimeOf(file.extension) })));
     }, 'Choose a subject', folder).open());
@@ -760,7 +861,7 @@ export class RingStudio extends Modal {
 
   /** The shipped rings, then the recent ones and the one chosen; From the vault… and Upload ring…. */
   private addRingControls(el: HTMLElement): void {
-    const ring = new Setting(el).setName('Ring').setDesc('Rings come from the Rings folder of the Ring Studio folder.');
+    const ring = new Setting(el).setName('Design').setDesc('Rings come from the Rings folder of the Ring Studio folder.');
     ring.settingEl.addClass('ring-studio__ring-setting');
     const designs = ring.settingEl.createDiv({ cls: 'ring-studio__rings' });
     const found = ring.descEl.createDiv({ cls: 'ring-studio__ring-found', attr: { 'aria-live': 'polite' } });
@@ -802,14 +903,18 @@ export class RingStudio extends Modal {
       choose(design);
     }).open());
     drawRow();
-    new Setting(el).setName('Ring colour').setDesc('Tints the whole ring. White leaves it as drawn.')
+    new Setting(el).setName('Colour').setDesc('Tints the whole ring. White leaves it as drawn.')
       .addColorPicker((picker) => picker.setValue(this.look.ringColour).onChange((value) => { this.look.ringColour = value; this.draw(); }));
-    numberSlider(new Setting(el).setName('Ring share').setDesc("The ring's width in the token image."), 0.6, 1, this.look.ringShare, (value) => {
+    numberSlider(new Setting(el).setName('Share').setDesc("The ring's width in the token image."), 0.6, 1, this.look.ringShare, (value) => {
       this.look.ringShare = value;
       this.showState();
       this.draw();
-    });
-    const background = new Setting(el).setName('Background').setDesc("Shows through a cut-out subject. A ring set's background comes with a Foundry ring set.");
+    }, 'Ring share');
+  }
+
+  /** Background: none, a colour, an image of the Backgrounds folder, or the ring set's own. */
+  private addBackgroundControls(el: HTMLElement): void {
+    const background = new Setting(el).setName('Source').setDesc("Shows through a cut-out subject. A ring set's background comes with a Foundry ring set.");
     let colourEl!: HTMLElement;
     let imageButtons!: HTMLElement[];
     const mode = this.backgroundPath === 'ring' ? 'ring' : this.backgroundPath ? 'image' : this.look.background ? 'colour' : 'none';
@@ -854,7 +959,7 @@ export class RingStudio extends Modal {
 
   /** Effects: a line each, in drawing order, then Add effect… and Clear all. */
   private addEffectControls(el: HTMLElement): void {
-    new Setting(el).setName('Effects').setDesc('Animated, drawn in this order, the later over the earlier. Any effect makes the token a looping WebM.');
+    const actions = new Setting(el).setDesc('Animated, drawn in this order, the later over the earlier. Any effect makes the token a looping WebM.');
     const list = el.createDiv({ cls: 'ring-studio__effects' });
     const changed = (): void => {
       drawList();
@@ -886,7 +991,7 @@ export class RingStudio extends Modal {
         }));
       }
     };
-    new Setting(el)
+    actions
       .addButton((button) => labelled(button, 'plus', 'Add effect…').onClick(() => {
         // the picker's previews draw the token as it is now
         this.picking = true;
@@ -999,12 +1104,14 @@ export class RingStudio extends Modal {
     this.applyButton.setDisabled(this.applying);
     this.downloadButton.setDisabled(this.applying);
     // a preset taken while a recording bakes would give its recipe the new background and mask line
-    this.presetSelect.disabled = this.applying;
+    this.presetButton.setDisabled(this.applying);
     this.savePresetButton.setDisabled(this.applying);
     this.note.setText(`${this.animated ? 'Animated: recorded as a looping WebM (up to 10 s) in as long as the loop runs; keep Obsidian in front meanwhile. ' : ''}`
       + "Apply turns this token's Atlas ring off, here and on its maps; turning it back on draws a second ring.");
     if (this.popOut) this.cutOut ??= hasTransparency(pixelsOf(this.subject.frames.first));
     this.warning.toggle(this.popOut && this.cutOut === false);
+    // the Subject group's summary says so too, as the warning is hidden while the group is closed
+    this.showHints();
   }
 
   private closeBackground(): void {
@@ -1064,7 +1171,10 @@ export class RingStudio extends Modal {
   private draw(onlyTime = false): void {
     // closed: a draw now would make a runner nobody disposes
     if (!this.large || this.closed) return;
-    if (!onlyTime) this.showPresetChanged();
+    if (!onlyTime) {
+      this.showPresetChanged();
+      this.showHints();
+    }
     if (this.look.effects.length) this.effectRunner();
     const loop = this.runner && (({ times, step }) => times.length * step)(loopTimes(this.look, this.subject.frames, this.backgroundFrames));
     const aura = this.picking || this.look.effects.some((effect) => effect.target === 'aura');

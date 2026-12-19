@@ -11,8 +11,13 @@
   height: var(--icon-s);
 }
 
+/* a fixed height: the settings scroll in their own column, the previews stay put */
 .ring-studio {
   width: min(880px, 94vw);
+  height: min(760px, 88vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* each setting: its name and controls on one line, its help text under both, the full width */
@@ -92,16 +97,115 @@
 }
 
 .ring-studio .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: auto 1fr;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--size-4-4);
 }
 
+/* only scrolls while the mask editor makes it taller than the window */
 .ring-studio__previews {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--size-4-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--size-4-3);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.ring-studio__controls {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding-right: var(--size-4-1);
+}
+
+/* Preset and each group: a card */
+.ring-studio__controls .ring-studio__preset,
+.ring-studio__group {
+  flex: none;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+
+.ring-studio__controls .ring-studio__preset {
+  padding: var(--size-4-3);
+}
+
+.ring-studio__group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  min-height: 40px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-m);
+}
+
+.ring-studio__group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ring-studio__group > summary:hover {
+  background: var(--background-modifier-hover);
+}
+
+.ring-studio__group > summary .ring-studio__icon {
+  display: flex;
+  color: var(--text-muted);
+}
+
+.ring-studio__group-title {
+  font-weight: var(--font-semibold);
+}
+
+/* what the group holds, so a closed group still says it */
+.ring-studio__hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.ring-studio__chevron {
+  transition: transform 120ms ease;
+}
+
+.ring-studio__group[open] .ring-studio__chevron {
+  transform: rotate(90deg);
+}
+
+.ring-studio__group[open] > summary {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.ring-studio__group-body {
+  padding: 0 var(--size-4-3) var(--size-4-1);
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.ring-studio__group-body > div.setting-item:first-of-type {
+  border-top: none;
+}
+
+/* a setting with no name (Effects): its help text beside its controls */
+.ring-studio__controls .setting-item-name:empty ~ .setting-item-description {
+  grid-area: 1 / 1;
+  margin-top: 0;
 }
 
 /* a checkered backdrop: the baked image is transparent past its ring */
@@ -305,6 +409,16 @@
   flex: none;
   object-fit: cover;
   border-radius: var(--radius-s);
+}
+
+.ring-studio__preset-suggestion .ring-studio__thumb {
+  width: 56px;
+  height: 56px;
+}
+
+.ring-studio__suggestion-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 .ring-studio__ring-found:not(:empty) {
