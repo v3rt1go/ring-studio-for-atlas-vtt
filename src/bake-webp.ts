@@ -1,7 +1,8 @@
 import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, type Framing, type LayerPixels, type Rgba, type Ring } from './bake.ts';
 import { EFFECT_LOOP, type Effect, type EffectRunner } from './effects.ts';
 import { frameTimes, type Frames } from './frames.ts';
-import { maskPixels, type MaskPreset } from './masks.ts';
+import { lineMask, maskPixels, PRESET_LINES, type MaskPreset } from './masks.ts';
+import type { RecipeLook } from './recipes.ts';
 import type { RingDesign } from './ring-library.ts';
 import { ringBox, ringOpening, type Frame } from './rings.ts';
 
@@ -23,6 +24,22 @@ export interface Look {
   backgroundImage: ImageBitmap | 'ring' | null;
   /** In drawing order; any makes the token a WebM. */
   effects: Effect[];
+}
+
+/**
+ * A recipe's or a preset's look on a subject, without a Studio: its ring by id (gone: the first of `rings`), a custom
+ * mask as its cut line's pixels (the painting stays with its own subject), its background image as given, loaded.
+ */
+export function lookOf(
+  { ring, mask, maskLine, backgroundImage, effects = [], framing, ...look }: RecipeLook, subject: ImageBitmap, rings: readonly RingDesign[], background: ImageBitmap | null,
+): Look {
+  return {
+    ...look, subject, framing: { ...framing },
+    ring: rings.find((design) => design.id === ring) ?? rings[0],
+    mask: mask === 'custom' ? lineMask(maskLine ?? PRESET_LINES.top, BAKE_SIZE) : mask,
+    backgroundImage: backgroundImage === 'ring' ? 'ring' : background,
+    effects: effects.map((effect) => ({ ...effect })),
+  };
 }
 
 /** Where the effects are drawn, and when: `t` ms into a loop of `loop` ms. */

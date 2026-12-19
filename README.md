@@ -52,6 +52,8 @@ Open Create token or Edit token in Atlas and click **Ring Studio** on a token. S
 
 **Presets.** **Save as preset…** keeps the look you have under a name: everything but the art. On another token, pick it under **Preset** and only the art changes; then adjust anything. A painted pop-out mask is kept as its line, since the painting only fits the art it was painted on. Presets are files in `Ring Studio/Presets`: rename or delete them there.
 
+**A folder at once.** In Create token, pick the collection, then click **Ring Studio: from folder…** under the image sources. Choose a vault folder, a preset and a tag: every image in the folder (not its subfolders) is baked with the preset and added as a card with the tag and the Atlas ring off. Review them, adjust any in the Ring Studio, then click Create. Animated images and presets with effects take a few seconds each; Cancel stops after the current one and keeps what was baked.
+
 **Ring Color.** Atlas' *Ring Color* on a placed baked token draws a thin band around it, so you can tell copies apart. Players on Atlas Online don't see the band.
 
 ## Your own rings

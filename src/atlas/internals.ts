@@ -66,17 +66,23 @@ function editedImagePath(card: HTMLElement): string | null {
   return null;
 }
 
-/**
- * The file a card was made from, from the `preview` its `TokenPreviewCard` is given. Not the card's picture: for an
- * animated upload that is Atlas' still preview of it.
- */
-function cardFile(card: HTMLElement): File | null {
+/** The `preview` a card's `TokenPreviewCard` is given (Atlas' `TokenPreview`), unchecked; null when not found. */
+function previewOf(card: HTMLElement): { id?: unknown; file?: unknown; tags?: unknown; size?: unknown } | null {
   let fiber: ReactFiber | null | undefined = fiberOf(card);
   for (let up = 0; fiber && up < 20; up++, fiber = fiber.return) {
-    const preview = fiber.memoizedProps?.preview as { file?: unknown } | undefined;
-    if (preview) return preview.file instanceof File ? preview.file : null;
+    const preview = fiber.memoizedProps?.preview;
+    if (preview && typeof preview === 'object') return preview;
   }
   return null;
+}
+
+/**
+ * The file a card was made from, its preview's `file`. Not the card's picture: for an animated upload that is Atlas'
+ * still preview of it.
+ */
+function cardFile(card: HTMLElement): File | null {
+  const file = previewOf(card)?.file;
+  return file instanceof File ? file : null;
 }
 
 /**
@@ -95,8 +101,79 @@ function sizeOf(card: HTMLElement): number {
 }
 
 interface ReactFiber {
-  memoizedProps?: { value?: unknown; editToken?: unknown; preview?: unknown } | null;
+  memoizedProps?: { value?: unknown; editToken?: unknown; preview?: unknown; previews?: unknown; availableTags?: unknown; onCreateTag?: unknown } | null;
   return?: ReactFiber | null;
+}
+
+/** What `TokenCreatorRail` is given that Ring Studio uses, each checked. */
+interface RailProps {
+  previews: {
+    addImages(images: { file: File; name: string; tags: string[]; showRing: boolean; size: number }[]): void;
+    update(id: string, patch: { tags?: unknown; size?: unknown }): void;
+    previews: { id?: unknown; tags?: unknown; size?: unknown; isOptimizing?: unknown }[];
+  };
+  availableTags: unknown[];
+  onCreateTag(name: string): Promise<unknown>;
+}
+
+/** The rail's props from its React fiber; null when Atlas has changed them. */
+function railProps(creator: Element): RailProps | null {
+  const rail = creator.querySelector(CREATOR.rail);
+  let fiber: ReactFiber | null | undefined = rail ? fiberOf(rail) : undefined;
+  for (let up = 0; fiber && up < 10; up++, fiber = fiber.return) {
+    const props = fiber.memoizedProps;
+    const previews = props?.previews as Partial<RailProps['previews']> | undefined;
+    if (!previews) continue;
+    const ok = typeof previews.addImages === 'function' && typeof previews.update === 'function' && Array.isArray(previews.previews)
+      && Array.isArray(props?.availableTags) && typeof props?.onCreateTag === 'function';
+    return ok ? (props as unknown as RailProps) : null;
+  }
+  return null;
+}
+
+/** Create token's rail, read when asked: its collection's tags, and new cards. */
+export interface CreatorRail {
+  /** The tags of the collection the rail has chosen. */
+  tags: string[];
+  /** Makes a tag in that collection; the name Atlas gave it. */
+  createTag(name: string): Promise<string>;
+  /** A card for each token, its Atlas ring off, size Medium, its crop held as a Studio bake's is. */
+  addCards(cards: { file: File; name: string; tags: string[] }[]): void;
+}
+
+function readRail(creator: Element): CreatorRail | null {
+  const props = railProps(creator);
+  if (!props) return null;
+  const { previews, availableTags, onCreateTag } = props;
+  return {
+    tags: availableTags.filter((tag): tag is string => typeof tag === 'string'),
+    async createTag(name) {
+      const made = await onCreateTag(name);
+      return typeof made === 'string' && made ? made : name;
+    },
+    addCards(cards) {
+      for (const card of cards) given.add(card.file);
+      previews.addImages(cards.map((card) => ({ ...card, showRing: false, size: 1 })));
+    },
+  };
+}
+
+/**
+ * The new card takes the tags and size of the one it replaced (its preview, read before it went): Atlas' drop adds a
+ * card without them. Set again until the card's conversion has ended with them: in Atlas 0.23.0 an update made while
+ * the new image converts is sometimes lost. Best effort, for up to ten seconds.
+ */
+async function carryOver(creator: Element, source: ReturnType<typeof previewOf>, toId: unknown): Promise<void> {
+  if (!source || typeof toId !== 'string') return;
+  const patch = { tags: Array.isArray(source.tags) ? source.tags : [], size: source.size };
+  await until(() => {
+    const previews = railProps(creator)?.previews;
+    const now = previews?.previews.find((preview) => preview.id === toId);
+    if (!previews || !now) return true;
+    if (!now.isOptimizing && JSON.stringify(now.tags ?? []) === JSON.stringify(patch.tags) && now.size === patch.size) return true;
+    previews.update(toId, patch);
+    return false;
+  });
 }
 
 function readCard(card: HTMLElement): CreatorCard {
@@ -174,7 +251,7 @@ function scrollerOf(card: Element): HTMLElement | null {
 
 /**
  * Create token: the drop adds a card at the end, with the rail's ring and no tags or size, so it takes the source
- * card's name and its ring goes off; then the source card is removed with its own button. Cards may be scrolled out
+ * card's name, tags and size and its ring goes off; then the source card is removed with its own button. Cards may be scrolled out
  * of the DOM, so each is scrolled to: the new one at the end, the source one back where it was.
  */
 async function replaceInCreate(creator: Element, target: Element, card: HTMLElement, image: Blob): Promise<HTMLElement | null> {
@@ -200,40 +277,57 @@ async function replaceInCreate(creator: Element, target: Element, card: HTMLElem
   };
   const input = nameOf(fresh);
   if (!input) return undo();
+  const freshId = previewOf(fresh)?.id;
   typeInto(input, name);
   if (!(await ringOff(() => fresh.querySelector(CREATOR.cardRing)))) return undo();
   const source = await until(() => cards().find((el) => el !== fresh && imageUrlOf(el) === imageUrl)
     ?? void (scroller && (scroller.scrollTop = back)));
   const remove = source?.querySelector<HTMLElement>(CREATOR.cardRemove);
-  if (!remove) return undo();
+  if (!source || !remove) return undo();
+  const replaced = previewOf(source);
   remove.click();
+  await carryOver(creator, replaced, freshId);
   return fresh;
 }
 
 /**
- * Keeps an element made by `make` right after the Token ring switch of every token card of Create token and Edit
- * token. Watches the document, since Atlas opens the creator from its Asset manager; `closed` runs each time the creator
- * goes (Create, Update or Cancel alike). Returns what removes the elements.
+ * Keeps an element made by `card` right after the Token ring switch of every token card of Create token and Edit
+ * token, and one made by `rail` after Create token's image sources, looking like them. Watches the document, since
+ * Atlas opens the creator from its Asset manager; `closed` runs each time the creator goes (Create, Update or Cancel
+ * alike). Returns what removes the elements.
  */
-export function addToCreatorCards(make: (card: () => CreatorCard) => HTMLElement, closed: () => void): () => void {
+export function addToCreator(
+  card: (card: () => CreatorCard) => HTMLElement, rail: (rail: () => CreatorRail | null) => HTMLElement, closed: () => void,
+): () => void {
   const placed = new Map<HTMLElement, HTMLElement>();
+  const rails = new Map<Element, HTMLElement>();
   let open = false;
   const scan = (): void => {
-    for (const [card, element] of placed) if (!card.isConnected) { element.remove(); placed.delete(card); }
+    for (const [el, element] of [...placed, ...rails]) if (!el.isConnected) { element.remove(); placed.delete(el as HTMLElement); rails.delete(el); }
     const creators = Array.from(document.querySelectorAll(CREATOR.root));
     // the creator gone (Create, Update or Cancel): `closed` runs once
     if (open && !creators.length) closed();
     open = creators.length > 0;
     for (const creator of creators) {
-      for (const card of Array.from(creator.querySelectorAll<HTMLElement>(CREATOR.card))) {
-        const ring = card.querySelector(CREATOR.cardRing);
+      for (const el of Array.from(creator.querySelectorAll<HTMLElement>(CREATOR.card))) {
+        const ring = el.querySelector(CREATOR.cardRing);
         if (!ring) continue;
-        let element = placed.get(card);
-        if (!element) placed.set(card, (element = make(() => readCard(card))));
+        let element = placed.get(el);
+        if (!element) placed.set(el, (element = card(() => readCard(el))));
         if (ring.nextElementSibling !== element) ring.after(element);
-        const file = cardFile(card);
-        card.toggleAttribute(BAKED_CARD, Boolean(file && given.has(file)));
+        const file = cardFile(el);
+        el.toggleAttribute(BAKED_CARD, Boolean(file && given.has(file)));
       }
+      // Create token only: Edit token has no image sources
+      const sources = Array.from(creator.querySelectorAll(`${CREATOR.rail} ${CREATOR.source}`));
+      const last = sources.filter((el) => !Array.from(rails.values()).includes(el as HTMLElement)).pop();
+      if (!last) continue;
+      let element = rails.get(creator);
+      if (!element) {
+        rails.set(creator, (element = rail(() => readRail(creator))));
+        element.addClass(...Array.from(last.classList));
+      }
+      if (last.nextElementSibling !== element) last.after(element);
     }
   };
   // before Atlas' own handlers see them; the card's select and remove buttons still work, and the wheel still scrolls the grid
@@ -249,11 +343,13 @@ export function addToCreatorCards(make: (card: () => CreatorCard) => HTMLElement
   return () => {
     observer.disconnect();
     for (const type of held) document.removeEventListener(type, holdCrop, true);
-    for (const [card, element] of placed) {
+    for (const [el, element] of placed) {
       element.remove();
-      card.removeAttribute(BAKED_CARD);
+      el.removeAttribute(BAKED_CARD);
     }
+    for (const element of rails.values()) element.remove();
     placed.clear();
+    rails.clear();
   };
 }
 

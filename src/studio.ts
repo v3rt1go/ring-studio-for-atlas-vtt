@@ -1,10 +1,10 @@
 import { ButtonComponent, FuzzySuggestModal, type FuzzyMatch, Modal, Notice, setIcon, Setting, ToggleComponent, type App, type TFile } from 'obsidian';
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import { hasTransparency } from './background.ts';
-import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, loopTimes, type Look } from './bake-webp.ts';
+import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, lookOf, loopTimes, type Look } from './bake-webp.ts';
 import { zoomAt } from './bake.ts';
 import { DEFAULT_STRENGTH, EFFECT_LOOP, EFFECTS, EffectRunner, type EffectKind, type Target } from './effects.ts';
-import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, type Frames } from './frames.ts';
+import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, vaultFrames, type Frames } from './frames.ts';
 import { MaskEditor, type CustomMask } from './mask-editor.ts';
 import { legacyMaskOf, lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
 import { presetFiles, presetNameProblem, readPreset, savePreset } from './presets.ts';
@@ -119,7 +119,7 @@ function numberSlider(setting: Setting, min: number, max: number, value: number,
   return set;
 }
 
-function pixelsOf(image: ImageBitmap): ImageData {
+export function pixelsOf(image: ImageBitmap): ImageData {
   const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
   if (!context) throw new Error('No 2D canvas');
   context.drawImage(image, 0, 0);
@@ -161,7 +161,7 @@ export async function greyPixels(png: Blob): Promise<Uint8Array> {
 }
 
 /** A custom mask as the greyscale PNG its recipe keeps. */
-function maskPng(mask: Uint8Array): Promise<Blob> {
+export function maskPng(mask: Uint8Array): Promise<Blob> {
   const pixels = new ImageData(BAKE_SIZE, BAKE_SIZE);
   mask.forEach((value, i) => pixels.data.set([value, value, value, 255], i * 4));
   return pngOf(pixels);
@@ -416,18 +416,25 @@ class SavePresetModal extends Modal {
 }
 
 /**
- * Esc while the Studio is open is the Studio's alone. Obsidian's modal handles it first (`onEscapeKey`); Atlas' creator
- * below listens on the window too and would close, leaving the Studio nothing to apply to. Registered when the plugin
- * starts, so it runs after Obsidian's listener and before any creator's, which each creator adds when it opens.
+ * Esc while the Studio or the bulk window is open is theirs alone. Obsidian's modal handles it first (`onEscapeKey`);
+ * Atlas' creator below listens on the window too and would close, leaving them nothing to give their tokens to.
+ * Registered when the plugin starts, so it runs after Obsidian's listener and before any creator's, which each creator
+ * adds when it opens.
  */
 export function holdEscape(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && RingStudio.shown) event.stopImmediatePropagation();
+  if (event.key === 'Escape' && escapeHolders.size) event.stopImmediatePropagation();
+}
+
+/** The windows Esc is held for, each kept until the Esc that closed it has passed (`releaseEscape`). */
+export const escapeHolders = new Set<Modal>();
+
+/** Called as the window closes: after the key that closed it, which is still on its way to the creator's listener. */
+export function releaseEscape(modal: Modal): void {
+  window.setTimeout(() => escapeHolders.delete(modal));
 }
 
 /** The Ring Studio: sets up a dynamic token from the card's image, or from its recipe, and bakes it. */
 export class RingStudio extends Modal {
-  /** The open Studio, kept until the Esc that closed it has passed. */
-  static shown: RingStudio | null = null;
   private look!: Look;
   private subject: Subject;
   /** Whether the subject as baked has a transparent background; worked out when first asked. */
@@ -549,7 +556,7 @@ export class RingStudio extends Modal {
     this.containerEl.addEventListener('click', (event) => {
       if (event.target instanceof HTMLElement && event.target.hasClass('modal-bg')) event.stopPropagation();
     }, { capture: true });
-    RingStudio.shown = this;
+    escapeHolders.add(this);
     this.setTitle('Ring Studio');
     const previews = contentEl.createDiv({ cls: 'ring-studio__previews' });
     this.large = previews.createEl('canvas', {
@@ -700,18 +707,12 @@ export class RingStudio extends Modal {
   private async presetPreview(file: TFile): Promise<PresetPreview | null> {
     const preset = readPreset(await this.app.vault.read(file));
     if (!preset) return null;
-    const { ring: ringId, mask, maskLine, backgroundImage, ...look } = preset;
-    const ring = this.rings.find((design) => design.id === ringId) ?? this.rings[0];
-    const backgroundFile = backgroundImage && backgroundImage !== 'ring' ? this.app.vault.getFileByPath(backgroundImage) : null;
-    const background = backgroundFile && await loadFrames(new Blob([await this.app.vault.readBinary(backgroundFile)], { type: mimeOf(backgroundFile.extension) }));
+    const { backgroundImage } = preset;
+    const background = backgroundImage && backgroundImage !== 'ring' ? await vaultFrames(this.app, backgroundImage) : null;
     try {
-      const { baked } = await bakeSteps({
-        ...look, subject: this.subject.frames.first, ring, effects: [],
-        // a custom mask as its cut line, as applying the preset gives it
-        mask: mask === 'custom' ? lineMask(maskLine ?? PRESET_LINES.top, BAKE_SIZE) : mask,
-        backgroundImage: backgroundImage === 'ring' ? 'ring' : background?.first ?? null,
-      }, false);
-      return { image: await createImageBitmap(baked), summary: lookSummary(preset, ring.name) };
+      const look = { ...lookOf(preset, this.subject.frames.first, this.rings, background?.first ?? null), effects: [] };
+      const { baked } = await bakeSteps(look, false);
+      return { image: await createImageBitmap(baked), summary: lookSummary(preset, look.ring.name) };
     } finally {
       background?.close();
     }
@@ -1053,8 +1054,7 @@ export class RingStudio extends Modal {
     let frames: Frames | null = null;
     if (on && this.backgroundPath && this.backgroundPath !== 'ring') {
       const path = this.backgroundPath;
-      const file = this.app.vault.getFileByPath(path);
-      frames = file && await loadFrames(new Blob([await this.app.vault.readBinary(file)], { type: mimeOf(file.extension) }));
+      frames = await vaultFrames(this.app, path);
       // another background was chosen while this one loaded
       if (run !== this.backgroundRun) return void frames?.close();
       if (!frames) new Notice(`Ring Studio: can't read the background image ${path}.`);
@@ -1247,8 +1247,7 @@ export class RingStudio extends Modal {
   }
 
   onClose(): void {
-    // after the key that closed it: Esc is still on its way to the creator's listener
-    window.setTimeout(() => { if (RingStudio.shown === this) RingStudio.shown = null; });
+    releaseEscape(this);
     this.closed = true;
     this.editor?.destroy();
     this.contentEl.empty();

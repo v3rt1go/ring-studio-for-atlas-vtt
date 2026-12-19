@@ -1,6 +1,7 @@
 import { normalizePath, Notice, Plugin, PluginSettingTab, requestUrl, setIcon, TFile, type App, type ButtonComponent, type EventRef, type SettingDefinitionItem } from 'obsidian';
 import { CREATOR_BUTTON } from './atlas/dom.ts';
-import { addToCreatorCards, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
+import { addToCreator, turnOffPlacedRings, type CreatorCard } from './atlas/internals.ts';
+import { BulkModal, type BulkToken } from './bulk.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
 import { loadRecipe, madeFolder, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
@@ -157,6 +158,8 @@ function start(plugin: RingStudioPlugin): () => void {
   const baked = new Set<Baked>();
   // the baked image a card shows, until the creator saves it: reopening the Studio on the card starts from it
   const shownBy = new WeakMap<HTMLElement, Baked>();
+  // a bulk bake, by the file its card was made from: the card was added, not given by the Studio
+  const shownByFile = new WeakMap<File, Baked>();
   // recipe writes and moves one at a time, so a move follows the write it moves
   let recipeWork = Promise.resolve();
   const queue = (work: () => Promise<void>): void => {
@@ -222,7 +225,13 @@ function start(plugin: RingStudioPlugin): () => void {
     }
   };
 
-  const removeButtons = addToCreatorCards((card) => {
+  const bulkBaked = async ({ file, ...entry }: BulkToken): Promise<void> => {
+    const kept = { ...entry, bytes: new Uint8Array(await file.arrayBuffer()), imagePath: null, saved: false, closedAt: null };
+    baked.add(kept);
+    shownByFile.set(file, kept);
+  };
+
+  const removeButtons = addToCreator((card) => {
     const button = createEl('button', { cls: [...CREATOR_BUTTON, 'ring-studio-button'], attr: { type: 'button' } });
     setIcon(button.createSpan(), 'circle-dashed');
     button.createSpan({ text: 'Ring Studio' });
@@ -234,7 +243,21 @@ function start(plugin: RingStudioPlugin): () => void {
         settings.recentRings = recent;
         void save();
       };
-      void openStudio(app, shown, studioFolder(), shownBy.get(shown.element) ?? null, bake, settings, keepRecent);
+      const showing = shownBy.get(shown.element) ?? (shown.file && shownByFile.get(shown.file)) ?? null;
+      void openStudio(app, shown, studioFolder(), showing, bake, settings, keepRecent);
+    });
+    return button;
+  }, (rail) => {
+    const button = createEl('button', { attr: { type: 'button' } });
+    setIcon(button.createSpan(), 'circle-dashed');
+    button.createSpan({ text: 'Ring Studio: from folder…' });
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!rail()) return void new Notice("Ring Studio: can't reach Create token's cards; this Atlas version may have changed them.");
+      // the size a card is added at: Medium
+      const rings = async () => [...RINGS, ...(await vaultRings(app, studioFolder(), 1))];
+      new BulkModal(app, rail, studioFolder(), rings, bulkBaked).open();
     });
     return button;
   }, creatorClosed);

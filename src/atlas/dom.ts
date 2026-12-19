@@ -12,6 +12,8 @@ export const CREATOR = {
   root: '.atlas-token-creator',
   /** Carries the drop handlers (`useFileDrop`). */
   window: '.atlas-token-creator__window',
+  /** The left column: image sources, collection, tags (`TokenCreatorRail`). */
+  rail: '.atlas-token-creator__rail',
   /** Create token's image sources; Edit token has none. */
   source: '.atlas-token-creator__source',
   card: '.atlas-token-card.atlas-token-card--token',
