@@ -113,7 +113,8 @@ interface RailProps {
     previews: { id?: unknown; tags?: unknown; size?: unknown; isOptimizing?: unknown }[];
   };
   availableTags: unknown[];
-  onCreateTag(name: string): Promise<unknown>;
+  /** A React prop, called unbound. */
+  onCreateTag: (name: string) => Promise<unknown>;
 }
 
 /** The rail's props from its React fiber; null when Atlas has changed them. */
@@ -166,12 +167,13 @@ function readRail(creator: Element): CreatorRail | null {
 async function carryOver(creator: Element, source: ReturnType<typeof previewOf>, toId: unknown): Promise<void> {
   if (!source || typeof toId !== 'string') return;
   // a source without a size keeps the new card's: waiting for `undefined` would never end
-  const patch = { tags: Array.isArray(source.tags) ? source.tags : [], ...(typeof source.size === 'number' ? { size: source.size } : {}) };
+  const tagsOf = (tags: unknown): unknown[] => (Array.isArray(tags) ? tags : []);
+  const patch = { tags: tagsOf(source.tags), ...(typeof source.size === 'number' ? { size: source.size } : {}) };
   await until(() => {
     const previews = railProps(creator)?.previews;
     const now = previews?.previews.find((preview) => preview.id === toId);
     if (!previews || !now) return true;
-    const sameTags = JSON.stringify([...(Array.isArray(now.tags) ? now.tags : [])].sort()) === JSON.stringify([...patch.tags].sort());
+    const sameTags = JSON.stringify([...tagsOf(now.tags)].sort()) === JSON.stringify([...patch.tags].sort());
     if (!now.isOptimizing && sameTags && (patch.size === undefined || now.size === patch.size)) return true;
     previews.update(toId, patch);
     return false;

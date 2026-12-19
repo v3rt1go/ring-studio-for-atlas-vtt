@@ -12,7 +12,7 @@ export const presetPath = (studioFolder: string, name: string): string => `${pre
 export function presetFiles(app: App, studioFolder: string): TFile[] {
   const children = app.vault.getFolderByPath(presetFolder(studioFolder))?.children ?? [];
   return children
-    .filter((file): file is TFile => (file as TFile).extension === 'json')
+    .filter((file): file is TFile => 'extension' in file && file.extension === 'json')
     .sort((a, b) => a.basename.localeCompare(b.basename));
 }
 
