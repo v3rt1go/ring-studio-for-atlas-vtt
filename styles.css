@@ -127,8 +127,7 @@
   padding-right: var(--size-4-1);
 }
 
-/* Preset and each group: a card */
-.ring-studio__preset,
+/* each group: a card */
 .ring-studio__group {
   flex: none;
   border: var(--border-width) solid var(--background-modifier-border);
@@ -136,7 +135,6 @@
   background: var(--background-secondary);
 }
 
-.ring-studio__preset-head,
 .ring-studio__group > summary {
   display: flex;
   align-items: center;
@@ -156,7 +154,6 @@
   background: var(--background-modifier-hover);
 }
 
-.ring-studio__preset-head .ring-studio__icon,
 .ring-studio__group > summary .ring-studio__icon {
   display: flex;
   color: var(--text-muted);
@@ -191,18 +188,6 @@
   border-bottom-right-radius: 0;
 }
 
-.ring-studio__preset-head {
-  cursor: default;
-  border-bottom: var(--border-width) solid var(--background-modifier-border);
-}
-
-.ring-studio__preset-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-2);
-  padding: var(--size-4-3);
-}
-
 .ring-studio__preset-row {
   display: flex;
   gap: var(--size-4-2);
@@ -223,7 +208,7 @@
 }
 
 .ring-studio__preset-help {
-  margin: 0;
+  margin: var(--size-4-2) 0 0;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   line-height: var(--line-height-tight);

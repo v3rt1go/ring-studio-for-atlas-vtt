@@ -17,6 +17,8 @@ import { filesIn } from './vault.ts';
 const MAP_SIZE = 70;
 const POP_OUT_PRESETS = Object.keys(PRESET_LINES) as ShownPreset[];
 const APPLIES_TO: Record<Target, string> = { ring: 'Ring', inside: 'Inside', token: 'Token', aura: 'Aura' };
+/** The Preset group's icon and title; it has no look summary, so it stands apart from GROUPS. */
+const PRESET_GROUP = ['palette', 'Preset'] as const;
 /** The Studio's groups, in order: each one's icon and title. */
 const GROUPS = { subject: ['user', 'Subject'], ring: ['circle', 'Ring'], background: ['paint-bucket', 'Background'], effects: ['sparkles', 'Effects'] } as const;
 type Group = keyof typeof GROUPS;
@@ -444,11 +446,13 @@ export class RingStudio extends Modal {
   /** The settings, drawn again when a preset is applied. */
   private controls!: HTMLElement;
   /** The groups open, by title: kept while Obsidian runs, so the Studio opens again as it was left. */
-  private static readonly openGroups = new Set(['Ring']);
+  private static readonly openGroups = new Set(['Preset', 'Ring']);
   /** Each group's one-line summary of its settings, shown beside its title. */
   private hints: (readonly [HTMLElement, Group])[] = [];
   private presetButton!: ButtonComponent;
   private presetLabel!: HTMLElement;
+  /** The chosen preset's name beside the Preset title, so a closed group still says it. */
+  private presetHint!: HTMLElement;
   private savePresetButton!: ButtonComponent;
   /** The preset last applied or saved, and the look it gave (`lookKey`): the look changed since shows as "· changed". */
   private chosenPreset: { name: string; given: string } | null = null;
@@ -598,7 +602,7 @@ export class RingStudio extends Modal {
   private drawControls(): void {
     this.controls.empty();
     this.hints = [];
-    this.addPresetControls(this.controls);
+    this.addPresetControls(this.group('preset'));
     const subject = this.group('subject');
     this.addSubjectSource(subject);
     this.addSubjectControls(subject);
@@ -609,8 +613,8 @@ export class RingStudio extends Modal {
   }
 
   /** A group of settings the user opens and closes, its title and summary always shown; returns where its settings go. */
-  private group(group: Group): HTMLElement {
-    const [icon, title] = GROUPS[group];
+  private group(group: Group | 'preset'): HTMLElement {
+    const [icon, title] = group === 'preset' ? PRESET_GROUP : GROUPS[group];
     const details = this.controls.createEl('details', { cls: 'ring-studio__group' });
     details.open = RingStudio.openGroups.has(title);
     details.addEventListener('toggle', () => {
@@ -620,7 +624,9 @@ export class RingStudio extends Modal {
     const summary = details.createEl('summary');
     setIcon(summary.createSpan({ cls: 'ring-studio__icon' }), icon);
     summary.createSpan({ cls: 'ring-studio__group-title', text: title });
-    this.hints.push([summary.createSpan({ cls: 'ring-studio__hint' }), group]);
+    const hint = summary.createSpan({ cls: 'ring-studio__hint' });
+    if (group === 'preset') this.presetHint = hint;
+    else this.hints.push([hint, group]);
     setIcon(summary.createSpan({ cls: 'ring-studio__icon ring-studio__chevron' }), 'chevron-right');
     return details.createDiv({ cls: 'ring-studio__group-body' });
   }
@@ -666,12 +672,7 @@ export class RingStudio extends Modal {
   }
 
   /** Preset: a saved look to start from, picked with a picture of each, the subject kept; Save as preset… keeps the look as it is. */
-  private addPresetControls(el: HTMLElement): void {
-    const card = el.createDiv({ cls: 'ring-studio__preset' });
-    const head = card.createDiv({ cls: 'ring-studio__preset-head' });
-    setIcon(head.createSpan({ cls: 'ring-studio__icon' }), 'palette');
-    head.createSpan({ cls: 'ring-studio__group-title', text: 'Preset' });
-    const body = card.createDiv({ cls: 'ring-studio__preset-body' });
+  private addPresetControls(body: HTMLElement): void {
     const row = body.createDiv({ cls: 'ring-studio__preset-row' });
     // looks like a menu: it opens the picker, with the chosen preset's name on it
     this.presetButton = new ButtonComponent(row).setTooltip('Choose a preset').onClick(() => new PresetPicker(
@@ -691,6 +692,8 @@ export class RingStudio extends Modal {
     const chosen = this.chosenPreset;
     const text = !chosen ? 'Choose a preset…' : this.lookKey() === chosen.given ? chosen.name : `${chosen.name} · changed`;
     if (this.presetLabel && this.presetLabel.textContent !== text) this.presetLabel.setText(text);
+    const hint = chosen ? text : 'None';
+    if (this.presetHint && this.presetHint.textContent !== hint) this.presetHint.setText(hint);
   }
 
   /** A preset's look on the subject's first frame, still and without effects, for the preset picker; its look in words, effects included. */
