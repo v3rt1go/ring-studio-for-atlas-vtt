@@ -1,6 +1,6 @@
 // Bulk (docs/design.md, "Bulk"): a preset applied to every image of a vault folder, each baked into a token and added to
 // Create token as a card under one tag. Bakes one image at a time, as the Studio would.
-import { ButtonComponent, Modal, Notice, Setting, TFile, type App } from 'obsidian';
+import { ButtonComponent, FuzzySuggestModal, Modal, Notice, Setting, TFile, type App, type TFolder } from 'obsidian';
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import type { CreatorRail } from './atlas/internals.ts';
 import { hasTransparency } from './background.ts';
@@ -37,6 +37,27 @@ function offered(input: HTMLInputElement, options: readonly string[]): void {
   input.setAttr('list', list.id);
 }
 
+/** Picks one of the vault's folders, filtered by typing, over the bulk window: as Obsidian's Move file to… does. */
+class FolderPicker extends FuzzySuggestModal<TFolder> {
+  constructor(app: App, private readonly chosen: (folder: TFolder) => void) {
+    super(app);
+    this.containerEl.addClass('ring-studio-over');
+    this.setPlaceholder('Choose a folder of images');
+  }
+
+  getItems(): TFolder[] {
+    return this.app.vault.getAllFolders();
+  }
+
+  getItemText(folder: TFolder): string {
+    return folder.path;
+  }
+
+  onChooseItem(folder: TFolder): void {
+    this.chosen(folder);
+  }
+}
+
 export class BulkModal extends Modal {
   private folder = '';
   private preset: TFile | null = null;
@@ -45,6 +66,7 @@ export class BulkModal extends Modal {
   private stopped = false;
   private count!: HTMLElement;
   private tagInput!: HTMLInputElement;
+  private folderButton!: ButtonComponent;
   private bakeButton!: ButtonComponent;
   private progress!: { el: HTMLElement; label: HTMLElement; bar: HTMLProgressElement };
 
@@ -68,9 +90,11 @@ export class BulkModal extends Modal {
     const { contentEl } = this;
     contentEl.createEl('p', { cls: 'setting-item-description', text: "Bakes every image in a folder with a preset, then adds each as a card here, ring off, under one tag. Review them, then click Create." });
 
-    const folder = new Setting(contentEl).setName('Folder').addText((text) => {
-      offered(text.inputEl, this.app.vault.getAllFolders().map((each) => each.path).sort());
-      text.setPlaceholder('Tokens/Goblins').onChange((value) => this.setFolder(value));
+    const folder = new Setting(contentEl).setName('Folder').addButton((button) => {
+      this.folderButton = button.setButtonText('Choose…').onClick(() => new FolderPicker(this.app, ({ path }) => {
+        button.setButtonText(path);
+        this.setFolder(path);
+      }).open());
     });
     this.count = folder.descEl;
     this.count.setText('Its own images, not its subfolders.');
@@ -99,11 +123,11 @@ export class BulkModal extends Modal {
     this.bakeButton = new ButtonComponent(footer).setButtonText('Bake').setCta().setDisabled(true).onClick(() => void this.bake());
   }
 
-  /** The folder typed; the tag follows its name until the user types one of their own. */
-  private setFolder(value: string): void {
-    const name = (path: string): string => path.split('/').pop() ?? '';
-    if (!this.tag || this.tag === name(this.folder)) this.tagInput.value = this.tag = name(value.trim());
-    this.folder = value.trim();
+  /** The folder chosen; the tag follows its name until the user types one of their own. */
+  private setFolder(path: string): void {
+    const name = (each: string): string => each.split('/').pop() ?? '';
+    if (!this.tag || this.tag === name(this.folder)) this.tagInput.value = this.tag = name(path);
+    this.folder = path;
     const count = this.app.vault.getFolderByPath(this.folder) ? imagesIn(this.app, this.folder).length : null;
     this.count.setText(count === null ? 'No such folder.' : `${plural(count, 'image')}, not counting subfolders.`);
     this.bakeButton.setDisabled(!count || !this.preset);
@@ -124,10 +148,11 @@ export class BulkModal extends Modal {
     const look = this.preset && readPreset(await this.app.vault.read(this.preset));
     if (!look) return void new Notice(`Ring Studio: can't read the preset ${this.preset?.path ?? ''}.`);
     const images = imagesIn(this.app, this.folder);
-    // emptied since it was typed: the count says so, Bake goes off
+    // emptied or gone since it was chosen: the count says so, Bake goes off
     if (!images.length) return this.setFolder(this.folder);
     this.baking = true;
     this.bakeButton.setDisabled(true);
+    this.folderButton.setDisabled(true);
     this.contentEl.findAll('input, select').forEach((el) => el.setAttr('disabled', ''));
     this.progress.el.show();
     const tokens: BulkToken[] = [];
