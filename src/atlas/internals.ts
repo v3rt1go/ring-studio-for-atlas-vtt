@@ -93,7 +93,8 @@ function sizeOf(card: HTMLElement): number {
   for (const button of Array.from(card.querySelectorAll(CREATOR.cardMenu))) {
     let fiber: ReactFiber | null | undefined = fiberOf(button);
     for (let up = 0; fiber && up < 20; up++, fiber = fiber.return) {
-      const size = /^size:([\d.]+)$/.exec(String(fiber.memoizedProps?.value ?? ''));
+      const value = fiber.memoizedProps?.value;
+      const size = typeof value === 'string' ? /^size:([\d.]+)$/.exec(value) : null;
       if (size) return Number(size[1]);
     }
   }
@@ -296,19 +297,20 @@ async function replaceInCreate(creator: Element, target: Element, card: HTMLElem
 
 /**
  * Keeps an element made by `card` right after the Token ring switch of every token card of Create token and Edit
- * token, and one made by `rail` after Create token's image sources, looking like them. Watches the document, since
+ * token, and one made by `rail` after Create token's image sources, looking like them. Watches `doc`, since
  * Atlas opens the creator from its Asset manager; `closed` runs each time the creator goes (Create, Update or Cancel
  * alike). Returns what removes the elements.
  */
 export function addToCreator(
   card: (card: () => CreatorCard) => HTMLElement, rail: (rail: () => CreatorRail | null) => HTMLElement, closed: () => void,
+  doc: Document,
 ): () => void {
   const placed = new Map<HTMLElement, HTMLElement>();
   const rails = new Map<Element, HTMLElement>();
   let open = false;
   const scan = (): void => {
     for (const [el, element] of [...placed, ...rails]) if (!el.isConnected) { element.remove(); placed.delete(el as HTMLElement); rails.delete(el); }
-    const creators = Array.from(document.querySelectorAll(CREATOR.root));
+    const creators = Array.from(doc.querySelectorAll(CREATOR.root));
     // the creator gone (Create, Update or Cancel): `closed` runs once
     if (open && !creators.length) closed();
     open = creators.length > 0;
@@ -335,18 +337,20 @@ export function addToCreator(
     }
   };
   // before Atlas' own handlers see them; the card's select and remove buttons still work, and the wheel still scrolls the grid
-  const holdCrop = (event: Event): void => {
-    const target = event.target instanceof Element ? event.target : null;
+  const holdCrop = (event: UIEvent): void => {
+    const node = event.targetNode;
+    // nodeType, not instanceof: it holds for a node of any window
+    const target = node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : null;
     if (target?.closest(`[${BAKED_CARD}] ${CREATOR.cardArt}`) && !target.closest('button')) event.stopPropagation();
   };
-  const held = ['pointerdown', 'dblclick', 'wheel'];
-  for (const type of held) document.addEventListener(type, holdCrop, true);
+  const held = ['pointerdown', 'dblclick', 'wheel'] as const;
+  for (const type of held) doc.addEventListener(type, holdCrop, true);
   const observer = new MutationObserver(scan);
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(doc.body, { childList: true, subtree: true });
   scan();
   return () => {
     observer.disconnect();
-    for (const type of held) document.removeEventListener(type, holdCrop, true);
+    for (const type of held) doc.removeEventListener(type, holdCrop, true);
     for (const [el, element] of placed) {
       element.remove();
       el.removeAttribute(BAKED_CARD);

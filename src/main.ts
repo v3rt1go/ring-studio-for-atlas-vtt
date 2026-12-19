@@ -131,7 +131,7 @@ class RingStudioSettingTab extends PluginSettingTab {
 
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === 'folder') {
-      await this.plugin.setFolder(String(value ?? '') || DEFAULT_FOLDER);
+      await this.plugin.setFolder((typeof value === 'string' && value) || DEFAULT_FOLDER);
       // the Ring list is the new folder's
       this.update();
     } else await super.setControlValue(key, value);
@@ -261,7 +261,7 @@ function start(plugin: RingStudioPlugin): () => void {
       new BulkModal(app, rail, studioFolder(), rings, bulkBaked).open();
     });
     return button;
-  }, creatorClosed);
+  }, creatorClosed, plugin.app.workspace.containerEl.doc); // the main window's: a creator in a popout window gets no buttons
   return () => {
     removeButtons();
     marks.stop();

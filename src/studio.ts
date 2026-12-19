@@ -551,7 +551,7 @@ export class RingStudio extends Modal {
     this.containerEl.addClass('ring-studio-container');
     // a click outside (or a preview drag let go outside) would close the Studio and lose the work: Esc, ✕ and Cancel close it
     this.containerEl.addEventListener('click', (event) => {
-      if (event.target instanceof HTMLElement && event.target.hasClass('modal-bg')) event.stopPropagation();
+      if (event.target === this.containerEl.querySelector('.modal-bg')) event.stopPropagation();
     }, { capture: true });
     escapeHolders.add(this);
     this.setTitle('Ring Studio');
