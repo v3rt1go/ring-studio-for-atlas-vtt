@@ -37,7 +37,8 @@ export function recipeName(imagePath: string): string {
   return encodeURIComponent(imagePath).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-export function recipeText(recipe: Recipe): string {
+/** A recipe's or a preset's file text. */
+export function recipeText(recipe: Recipe | RecipeLook): string {
   return JSON.stringify(recipe, null, 2);
 }
 

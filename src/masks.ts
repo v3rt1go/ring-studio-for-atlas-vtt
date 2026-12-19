@@ -49,6 +49,11 @@ export function maskPixels(preset: MaskPreset, size: number): Uint8Array {
 }
 
 /** A brush: its radius in canvas pixels, its feathered share of that radius (0 hard to 1), and whether it erases. */
+/** The older top-left or top-right mask these pixels still are, if any: no cut line draws them. */
+export function legacyMaskOf(pixels: Uint8Array, size: number): 'top-left' | 'top-right' | undefined {
+  return (['top-left', 'top-right'] as const).find((mask) => maskPixels(mask, size).every((value, i) => value === pixels[i]));
+}
+
 export interface Brush {
   radius: number;
   softness: number;

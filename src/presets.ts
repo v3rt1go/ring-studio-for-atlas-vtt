@@ -1,7 +1,7 @@
 // Presets (docs/design.md, "Presets"): a token's look under a name, without its subject, in `<Ring Studio folder>/Presets/`,
 // to start another subject from. Only type imports from Obsidian, so it is tested.
 import type { App, TFile } from 'obsidian';
-import { madeFolder, parsed, readLook, write, type RecipeLook } from './recipes.ts';
+import { madeFolder, parsed, readLook, recipeText, write, type RecipeLook } from './recipes.ts';
 
 const presetFolder = (studioFolder: string): string => `${studioFolder}/Presets`;
 
@@ -16,14 +16,14 @@ export function presetFiles(app: App, studioFolder: string): TFile[] {
     .sort((a, b) => a.basename.localeCompare(b.basename));
 }
 
-export function presetText(look: RecipeLook): string {
-  return JSON.stringify(look, null, 2);
-}
+/** What a preset keeps: anything else in its file, such as what ties a recipe copied in to its token, is dropped. */
+const LOOK_KEYS = ['ring', 'ringColour', 'ringShare', 'background', 'backgroundImage', 'mask', 'maskLine', 'framing', 'effects'] as const satisfies readonly (keyof RecipeLook)[];
 
-/** A preset file's look, or null where it isn't good; what ties a recipe to its token, if copied in, is dropped. */
+/** A preset file's look, or null where it isn't good. */
 export function readPreset(text: string): RecipeLook | null {
-  const { image: _, subject: __, maskImage: ___, ...look } = parsed(text) ?? {};
-  return readLook(look);
+  const file = parsed(text);
+  if (typeof file !== 'object' || file === null) return null;
+  return readLook(Object.fromEntries(LOOK_KEYS.filter((key) => key in file).map((key) => [key, file[key]])));
 }
 
 /** Why a name can't be a preset's, or null when it can: it is the file's name. */
@@ -36,5 +36,5 @@ export function presetNameProblem(name: string): string | null {
 /** Saves the look as the preset of that name, replacing one there. */
 export async function savePreset(app: App, studioFolder: string, name: string, look: RecipeLook): Promise<void> {
   await madeFolder(app, presetFolder(studioFolder));
-  await write(app, presetPath(studioFolder, name), presetText(look));
+  await write(app, presetPath(studioFolder, name), recipeText(look));
 }

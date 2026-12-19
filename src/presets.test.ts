@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { App } from 'obsidian';
-import { presetFiles, presetNameProblem, presetPath, presetText, readPreset, savePreset } from './presets.ts';
-import type { RecipeLook } from './recipes.ts';
+import { presetFiles, presetNameProblem, presetPath, readPreset, savePreset } from './presets.ts';
+import { recipeText, type RecipeLook } from './recipes.ts';
 
 const LOOK: RecipeLook = {
   ring: 'Ring Studio/Rings/gold.webp',
@@ -16,23 +16,24 @@ const LOOK: RecipeLook = {
 };
 
 test('a preset written and read back is the same look', () => {
-  assert.deepEqual(readPreset(presetText(LOOK)), LOOK);
+  assert.deepEqual(readPreset(recipeText(LOOK)), LOOK);
 });
 
 test('a preset keeps a painted mask as its cut line: no mask image needed', () => {
   const custom = { ...LOOK, mask: 'custom' as const, maskLine: { angle: 0.2, offset: -0.1, softness: 0.05 } };
-  assert.deepEqual(readPreset(presetText(custom)), custom);
+  assert.deepEqual(readPreset(recipeText(custom)), custom);
   assert.equal(readPreset(JSON.stringify({ ...LOOK, mask: 'custom' })), null);
 });
 
-test('a recipe copied in as a preset loses what tied it to its token', () => {
-  const recipe = { ...LOOK, image: 'atlas-vtt/assets/a.webp', subject: 'a.subject.png', maskImage: 'a.mask.png' };
+test('a recipe copied in as a preset loses what tied it to its token, and anything else not a look', () => {
+  const recipe = { ...LOOK, image: 'atlas-vtt/assets/a.webp', subject: 'a.subject.png', maskImage: 'a.mask.png', imageSize: 400, note: 'x' };
   assert.deepEqual(readPreset(JSON.stringify(recipe)), LOOK);
 });
 
 test('a preset that is no good is left out', () => {
   assert.equal(readPreset('not json'), null);
   assert.equal(readPreset('null'), null);
+  assert.equal(readPreset('5'), null);
   assert.equal(readPreset(JSON.stringify({ ...LOOK, ringShare: 'wide' })), null);
 });
 

@@ -6,9 +6,9 @@ import { zoomAt } from './bake.ts';
 import { DEFAULT_STRENGTH, EFFECT_LOOP, EFFECTS, EffectRunner, type EffectKind, type Target } from './effects.ts';
 import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, type Frames } from './frames.ts';
 import { MaskEditor, type CustomMask } from './mask-editor.ts';
-import { lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
-import { presetFiles, presetNameProblem, presetPath, presetText, readPreset, savePreset } from './presets.ts';
-import type { RecipeLook } from './recipes.ts';
+import { legacyMaskOf, lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
+import { presetFiles, presetNameProblem, presetPath, readPreset, savePreset } from './presets.ts';
+import { recipeText, type RecipeLook } from './recipes.ts';
 import { RINGS, type RingDesign } from './ring-library.ts';
 import { recentRings, ringBox } from './rings.ts';
 import { filesIn } from './vault.ts';
@@ -363,12 +363,12 @@ export class RingStudio extends Modal {
   /** Whether the subject as baked has a transparent background; worked out when first asked. */
   private cutOut: boolean | null = null;
   private popOut!: boolean;
-  private preset!: ShownPreset;
-  /** The mask shaped in the editor; while its pixels are null, the preset is the mask. */
+  private maskPreset!: ShownPreset;
+  /** The mask shaped in the editor; while its pixels are null, the mask preset is the mask. */
   private readonly mask: CustomMask;
   private editor!: MaskEditor;
-  /** The preset row: the presets, and the Custom thumbnail. */
-  private presetButtons: (readonly [ShownPreset, HTMLButtonElement])[] = [];
+  /** The mask row: the mask presets, and the Custom thumbnail. */
+  private maskButtons: (readonly [ShownPreset, HTMLButtonElement])[] = [];
   private customButton!: HTMLButtonElement;
   private backgroundColour!: string;
   /** The background image's vault path, or `ring` for the ring's own; kept while another background is chosen. */
@@ -377,8 +377,8 @@ export class RingStudio extends Modal {
   private controls!: HTMLElement;
   private presetSelect!: HTMLSelectElement;
   private savePresetButton!: ButtonComponent;
-  /** The preset last applied or saved, and the look it gave as text: the look changed since shows as "· changed". */
-  private chosenPreset: { name: string; text: string } | null = null;
+  /** The preset last applied or saved, and the look it gave (`lookKey`): the look changed since shows as "· changed". */
+  private chosenPreset: { name: string; given: string } | null = null;
   private large!: HTMLCanvasElement;
   /** The steps under the large preview: the subject as given, its layer once masked, the token at map size. */
   private original!: HTMLCanvasElement;
@@ -445,10 +445,10 @@ export class RingStudio extends Modal {
     const ring = this.rings.find((design) => design.id === start.ring) ?? this.rings[0];
     const { backgroundImage, mask, maskLine, ...look } = start;
     this.popOut = mask !== 'none';
-    this.preset = mask in PRESET_LINES ? (mask as ShownPreset) : 'top';
+    this.maskPreset = mask in PRESET_LINES ? (mask as ShownPreset) : 'top';
     // an older recipe's top-left or top-right, no longer offered, opens as a custom mask
     const legacy = mask === 'top-left' || mask === 'top-right';
-    const line = { ...(maskLine ?? PRESET_LINES[this.preset]) };
+    const line = { ...(maskLine ?? PRESET_LINES[this.maskPreset]) };
     // in place: the mask editor holds it
     Object.assign(this.mask, {
       line,
@@ -540,9 +540,28 @@ export class RingStudio extends Modal {
     };
   }
 
-  /** The look as text, to tell whether it changed since a preset was applied; painting changes no cut line, so it counts too. */
-  private lookText(): string {
-    return presetText(this.recipeLook(this.look)) + String(this.mask.painted);
+  /** The look as one string, to tell whether it changed since a preset was applied; painting changes no cut line, so it counts too. */
+  private lookKey(): string {
+    return recipeText(this.recipeLook(this.look)) + String(this.mask.painted);
+  }
+
+  /** The look a preset keeps: an older recipe's top-left or top-right mask, still as it was, by its name, as no cut line draws it. */
+  private presetLook(): RecipeLook {
+    const look = this.recipeLook(this.look);
+    const legacy = look.mask === 'custom' && this.legacyMask();
+    return legacy ? { ...look, mask: legacy, maskLine: undefined } : look;
+  }
+
+  /** The older recipe's top-left or top-right mask the custom one still is, if any. */
+  private legacyMask(): 'top-left' | 'top-right' | undefined {
+    const pixels = this.mask.pixels;
+    return pixels ? legacyMaskOf(pixels, BAKE_SIZE) : undefined;
+  }
+
+  /** Remembers the preset as giving the look as it is now (null forgets it), and lists the presets again. */
+  private markPreset(name: string | null): void {
+    this.chosenPreset = name === null ? null : { name, given: this.lookKey() };
+    this.listPresets();
   }
 
   /** Preset: a saved look to start from, the subject kept; Save as preset… keeps the look as it is. */
@@ -571,19 +590,20 @@ export class RingStudio extends Modal {
   private showPresetChanged(): void {
     const option = this.presetSelect?.selectedOptions[0];
     if (!this.chosenPreset || !option?.value) return;
-    option.text = this.lookText() === this.chosenPreset.text ? this.chosenPreset.name : `${this.chosenPreset.name} · changed`;
+    option.text = this.lookKey() === this.chosenPreset.given ? this.chosenPreset.name : `${this.chosenPreset.name} · changed`;
   }
 
-  /** Everything but the subject from the preset in that file; None only forgets the preset, the look stays. */
+  /** Everything but the subject from the preset in that file, asking first where a mask was painted; None only forgets the preset, the look stays. */
   private async applyPreset(path: string): Promise<void> {
-    this.chosenPreset = null;
-    if (!path) return;
+    if (!path) return this.markPreset(null);
     const file = this.app.vault.getFileByPath(path);
     const look = file && readPreset(await this.app.vault.read(file));
     if (!file || !look) {
       new Notice(`Ring Studio: can't read the preset ${path}.`);
       return this.listPresets();
     }
+    if (this.mask.pixels && this.mask.painted
+      && !(await asked(this.app, 'Replace the painted mask?', `The ${file.basename} preset replaces the mask painted in the editor.`, 'Replace'))) return this.listPresets();
     // a background image no longer in the vault: none
     if (look.backgroundImage && look.backgroundImage !== 'ring' && !this.app.vault.getFileByPath(look.backgroundImage)) look.backgroundImage = null;
     this.editor.close();
@@ -595,20 +615,20 @@ export class RingStudio extends Modal {
     void this.play();
     // the look as the preset gave it, its background loaded
     await this.backgroundLoad;
-    this.chosenPreset = { name: file.basename, text: this.lookText() };
-    this.listPresets();
+    this.markPreset(file.basename);
   }
 
   /** What a preset of the look as it is keeps, for Save as preset…. */
   private keptLines(): [string, string][] {
     const { ring, ringColour, ringShare, background, backgroundImage, framing, effects } = this.look;
+    const mask = this.legacyMask() ?? (this.mask.pixels ? 'custom, as its cut line' : this.maskPreset);
     return [
       ['Ring', ringColour.toLowerCase() === '#ffffff' ? ring.name : `${ring.name}, tinted ${ringColour}`],
       ['Ring share', ringShare.toFixed(2)],
       ['Background', backgroundImage === 'ring' ? "The ring set's" : backgroundImage ? this.backgroundPath?.split('/').pop() ?? '' : background ? `Colour ${background}` : 'None'],
-      ['Pop-out', !this.popOut ? 'Off' : this.mask.pixels ? 'Custom, as its cut line' : this.preset[0].toUpperCase() + this.preset.slice(1)],
+      ['Pop-out', !this.popOut ? 'Off' : mask[0].toUpperCase() + mask.slice(1)],
       ['Effects', effects.map((effect) => `${EFFECTS.find((kind) => kind.id === effect.id)?.name ?? effect.id} on ${APPLIES_TO[effect.target]}`).join(', ') || 'None'],
-      ['Zoom', framing.zoom.toFixed(2)],
+      ['Framing', `Zoom ${framing.zoom.toFixed(2)}, position ${framing.x.toFixed(2)}, ${framing.y.toFixed(2)}`],
     ];
   }
 
@@ -619,13 +639,12 @@ export class RingStudio extends Modal {
       if (existing && !(await asked(this.app, `Replace “${existing.basename}”?`, 'A preset with this name exists. Replacing it changes what it applies from now on; tokens already baked with it keep their look.', 'Replace'))) return false;
       name = existing?.basename ?? name;
       try {
-        await savePreset(this.app, this.studioFolder, name, this.recipeLook(this.look));
+        await savePreset(this.app, this.studioFolder, name, this.presetLook());
       } catch (error) {
         new Notice(`Ring Studio: could not save the preset: ${error instanceof Error ? error.message : String(error)}`);
         return false;
       }
-      this.chosenPreset = { name, text: this.lookText() };
-      this.listPresets();
+      this.markPreset(name);
       return true;
     }).open();
   }
@@ -940,10 +959,10 @@ export class RingStudio extends Modal {
     const row = el.createDiv({ cls: 'ring-studio__mask-row' });
     row.toggle(this.popOut);
     const presets = row.createDiv({ cls: 'ring-studio__presets', attr: { role: 'radiogroup', 'aria-label': 'Where the subject pops out' } });
-    this.presetButtons = POP_OUT_PRESETS.map((preset) => {
+    this.maskButtons = POP_OUT_PRESETS.map((preset) => {
       const button = presets.createEl('button', { attr: { type: 'button', role: 'radio', 'aria-label': preset } });
       button.appendChild(maskPicture(preset, 32));
-      button.addEventListener('click', () => void this.choosePreset(preset));
+      button.addEventListener('click', () => void this.chooseMaskPreset(preset));
       return [preset, button] as const;
     });
     this.customButton = presets.createEl('button', { attr: { type: 'button', role: 'radio', 'aria-label': 'Custom', title: 'Custom' } });
@@ -960,10 +979,10 @@ export class RingStudio extends Modal {
   }
 
   /** A preset in place of the custom mask, asking first where it was painted. */
-  private async choosePreset(preset: ShownPreset): Promise<void> {
+  private async chooseMaskPreset(preset: ShownPreset): Promise<void> {
     if (this.mask.pixels && this.mask.painted
       && !(await asked(this.app, 'Replace the painted mask?', `The ${preset} preset replaces the mask painted in the editor.`, 'Replace'))) return;
-    this.preset = preset;
+    this.maskPreset = preset;
     Object.assign(this.mask, { line: { ...PRESET_LINES[preset] }, pixels: null, painted: false });
     this.editor.close();
     this.setMask();
@@ -971,7 +990,7 @@ export class RingStudio extends Modal {
 
   /** The mask the bake takes: none while pop-out is off, the custom one, or the preset. */
   private maskNow(): MaskPreset | Uint8Array {
-    return this.popOut ? this.mask.pixels ?? this.preset : 'none';
+    return this.popOut ? this.mask.pixels ?? this.maskPreset : 'none';
   }
 
   /** The buttons while baking; the note on an animated token; the warning on a subject that isn't cut out. */
@@ -994,13 +1013,13 @@ export class RingStudio extends Modal {
     this.backgroundFrames = this.stillBackground = null;
   }
 
-  /** Bakes the mask as it is and shows it in the preset row: a preset, or the Custom thumbnail. */
+  /** Bakes the mask as it is and shows it in the mask row: a mask preset, or the Custom thumbnail. */
   private setMask(): void {
     this.look.mask = this.maskNow();
     const custom = this.mask.pixels;
-    for (const [preset, button] of this.presetButtons) {
-      button.toggleClass('is-active', !custom && preset === this.preset);
-      button.setAttr('aria-checked', String(!custom && preset === this.preset));
+    for (const [preset, button] of this.maskButtons) {
+      button.toggleClass('is-active', !custom && preset === this.maskPreset);
+      button.setAttr('aria-checked', String(!custom && preset === this.maskPreset));
     }
     this.customButton.toggle(Boolean(custom));
     this.customButton.toggleClass('is-active', Boolean(custom));

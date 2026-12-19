@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fillPolygon, lineMask, maskPixels, paintStroke, PRESET_LINES } from './masks.ts';
+import { fillPolygon, legacyMaskOf, lineMask, maskPixels, paintStroke, PRESET_LINES } from './masks.ts';
 
 // Each preset on a 4 × 4 canvas, row by row: 1 where the subject pops out over the ring.
 const rows = (mask: Uint8Array) => Array.from({ length: 4 }, (_, y) => Array.from(mask.subarray(y * 4, y * 4 + 4), (v) => (v === 255 ? 1 : v)).join(''));
@@ -74,4 +74,13 @@ test('a polygon fills inside, antialiases its edge, raises only when painting an
   const empty = new Uint8Array(16);
   fillPolygon(empty, 4, [{ x: 0, y: 0 }, { x: 4, y: 4 }], false);
   assert.ok(empty.every((v) => v === 0));
+});
+
+test('an older top-left or top-right mask is told by its pixels, until they change', () => {
+  assert.equal(legacyMaskOf(maskPixels('top-left', 8), 8), 'top-left');
+  assert.equal(legacyMaskOf(maskPixels('top-right', 8), 8), 'top-right');
+  assert.equal(legacyMaskOf(lineMask(PRESET_LINES.top, 8), 8), undefined);
+  const painted = maskPixels('top-left', 8);
+  painted[63] = 255;
+  assert.equal(legacyMaskOf(painted, 8), undefined);
 });
