@@ -114,6 +114,8 @@
   gap: var(--size-4-3);
   min-height: 0;
   overflow-y: auto;
+  /* room for the scrollbar kept on both sides, so when it shows it doesn't narrow the column and cut the previews' sides */
+  scrollbar-gutter: stable both-edges;
   padding: var(--size-4-3);
   border-radius: var(--radius-m);
   background: var(--background-secondary);
