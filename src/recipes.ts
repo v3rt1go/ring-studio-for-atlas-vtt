@@ -3,7 +3,7 @@
 import type { App, TFile } from 'obsidian';
 import type { Framing } from './bake.ts';
 import { EFFECTS, TARGETS, type Effect } from './effects.ts';
-import { mimeOf } from './frames.ts';
+import { vaultBlob } from './frames.ts';
 import { MASK_PRESETS, type MaskLine, type MaskPreset } from './masks.ts';
 
 export interface Recipe {
@@ -150,8 +150,8 @@ export async function loadRecipe(app: App, studioFolder: string, imagePath: stri
   const mask = maskImage && app.vault.getFileByPath(`${folder}/${maskImage}`);
   return {
     look,
-    subject: new Blob([await app.vault.readBinary(subject)], { type: mimeOf(subject.extension) }),
-    mask: mask ? new Blob([await app.vault.readBinary(mask)], { type: 'image/png' }) : null,
+    subject: await vaultBlob(app, subject),
+    mask: mask ? await vaultBlob(app, mask) : null,
   };
 }
 

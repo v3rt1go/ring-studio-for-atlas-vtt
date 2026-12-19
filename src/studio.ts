@@ -4,13 +4,14 @@ import { hasTransparency } from './background.ts';
 import { BAKE_SIZE, bakeSteps, bakeWebm, bakeWebp, lookOf, loopTimes, type Look } from './bake-webp.ts';
 import { zoomAt } from './bake.ts';
 import { DEFAULT_STRENGTH, EFFECT_LOOP, EFFECTS, EffectRunner, type EffectKind, type Target } from './effects.ts';
-import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, vaultFrames, type Frames } from './frames.ts';
+import { FPS, LAYER_EXTENSIONS, loadFrames, mimeOf, vaultBlob, vaultFrames, type Frames } from './frames.ts';
 import { MaskEditor, type CustomMask } from './mask-editor.ts';
 import { legacyMaskOf, lineMask, maskPixels, PRESET_LINES, type MaskPreset, type ShownPreset } from './masks.ts';
 import { presetFiles, presetNameProblem, readPreset, savePreset } from './presets.ts';
 import { lookSummary, recipeText, type RecipeLook } from './recipes.ts';
 import { RINGS, type RingDesign } from './ring-library.ts';
 import { recentRings, ringBox } from './rings.ts';
+import { errorText } from './text.ts';
 import { filesIn } from './vault.ts';
 
 // The size a 1 × 1 token is drawn at on a map, about
@@ -526,8 +527,7 @@ export class RingStudio extends Modal {
 
   /** Takes on a recipe's or a preset's look, all but the subject; a custom mask's pixels, or null for its cut line. */
   private setLook(start: RecipeLook, startMask: Uint8Array | null): void {
-    const ring = this.rings.find((design) => design.id === start.ring) ?? this.rings[0];
-    const { backgroundImage, mask, maskLine, ...look } = start;
+    const { backgroundImage, mask, maskLine } = start;
     this.popOut = mask !== 'none';
     this.maskPreset = mask in PRESET_LINES ? (mask as ShownPreset) : 'top';
     // an older recipe's top-left or top-right, no longer offered, opens as a custom mask
@@ -539,11 +539,8 @@ export class RingStudio extends Modal {
       pixels: mask === 'custom' ? startMask ?? lineMask(line, BAKE_SIZE) : legacy ? maskPixels(mask, BAKE_SIZE) : null,
       painted: mask === 'custom' ? Boolean(startMask) : legacy,
     });
-    this.look = {
-      ...look, mask: 'none', framing: { ...start.framing }, subject: this.subject.frames.first, ring, backgroundImage: backgroundImage === 'ring' ? 'ring' : null,
-      effects: (start.effects ?? []).map((effect) => ({ ...effect })),
-    };
-    this.look.mask = this.maskNow();
+    // the background image loads later (`backgroundPath`)
+    this.look = { ...lookOf(start, this.subject.frames.first, this.rings, null), mask: this.maskNow() };
     this.backgroundPath = backgroundImage ?? null;
     this.backgroundColour = start.background ?? '#2e3440';
   }
@@ -761,7 +758,7 @@ export class RingStudio extends Modal {
       try {
         await savePreset(this.app, this.studioFolder, name, this.presetLook());
       } catch (error) {
-        new Notice(`Ring Studio: could not save the preset: ${error instanceof Error ? error.message : String(error)}`);
+        new Notice(`Ring Studio: could not save the preset: ${errorText(error)}`);
         return false;
       }
       this.markPreset(name);
@@ -802,7 +799,7 @@ export class RingStudio extends Modal {
       if (!this.large.isConnected) return;
       if (await use(token, look)) return;
     } catch (error) {
-      new Notice(`Ring Studio: could not bake the token: ${error instanceof Error ? error.message : String(error)}`);
+      new Notice(`Ring Studio: could not bake the token: ${errorText(error)}`);
     }
     this.showProgress(null);
     this.applying = false;
@@ -856,13 +853,13 @@ export class RingStudio extends Modal {
       try {
         await this.uploadLayer(file, folder);
       } catch (error) {
-        return void new Notice(`Ring Studio: could not add the subject: ${error instanceof Error ? error.message : String(error)}`);
+        return void new Notice(`Ring Studio: could not add the subject: ${errorText(error)}`);
       }
       await this.setSubject(file);
     })());
     const subject = new Setting(el).setName('Image').setDesc('Best with art already cut out from its background in another tool. A still token is saved as a WebP; a GIF, animated WebP, WebM or MP4 makes an animated WebM.');
     fileButtons(subject, 'Upload an image or a video into the Subjects folder', () => input.click(), 'Choose an image or a video from the Subjects folder', () => new VaultImagePicker(this.app, (file) => {
-      void this.app.vault.readBinary(file).then((data) => this.setSubject(new Blob([data], { type: mimeOf(file.extension) })));
+      void vaultBlob(this.app, file).then((blob) => this.setSubject(blob));
     }, 'Choose a subject', folder).open());
   }
 
@@ -914,7 +911,7 @@ export class RingStudio extends Modal {
         this.remember(uploaded);
         choose(uploaded);
       } catch (error) {
-        found.setText(`Could not add the ring: ${error instanceof Error ? error.message : String(error)}`);
+        found.setText(`Could not add the ring: ${errorText(error)}`);
       }
     })());
     fileButtons(ring, 'Upload a ring: one image, or a ring set (its image and its .json)', () => input.click(), 'Choose a ring from the vault', () => new VaultRingPicker(this.app, this.vaultRings, (design) => {
@@ -967,7 +964,7 @@ export class RingStudio extends Modal {
         this.backgroundPath = await this.uploadLayer(file, `${this.studioFolder}/Backgrounds`);
         this.setBackgroundImage(true);
       } catch (error) {
-        new Notice(`Ring Studio: could not add the background: ${error instanceof Error ? error.message : String(error)}`);
+        new Notice(`Ring Studio: could not add the background: ${errorText(error)}`);
       }
     })());
     fileButtons(background, 'Upload a background image or video', () => backgroundInput.click(), 'Choose a background from the vault', () => this.chooseBackground());

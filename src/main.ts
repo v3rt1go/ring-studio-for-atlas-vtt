@@ -5,10 +5,11 @@ import { BulkModal, type BulkToken } from './bulk.ts';
 import { markRingColours } from './atlas/ring-marks.ts';
 import { loadRecipe, madeFolder, moveRecipe, recipeColour, saveRecipe, type RecipeLook } from './recipes.ts';
 import { downloadSampleRings, RINGS, uploadRing, vaultRingFiles, vaultRings } from './ring-library.ts';
-import { LAYER_EXTENSIONS, mimeOf } from './frames.ts';
+import { LAYER_EXTENSIONS, mimeOf, vaultBlob } from './frames.ts';
 import { freeName } from './rings.ts';
 import { PRESET_LINES, type ShownPreset } from './masks.ts';
 import { waitsForSave } from './saves.ts';
+import { errorText, plural } from './text.ts';
 import { greyPixels, holdEscape, loadSubject, RingStudio } from './studio.ts';
 
 /** A baked image handed to the creator, waiting for the creator to save it, then for its recipe to be written. */
@@ -140,10 +141,10 @@ class RingStudioSettingTab extends PluginSettingTab {
     button.setDisabled(true);
     try {
       const added = await downloadSampleRings(this.app, this.plugin.folder);
-      new Notice(added ? `Ring Studio: added ${added} sample ring${added === 1 ? '' : 's'}.` : 'Ring Studio: the sample rings are already there.');
+      new Notice(added ? `Ring Studio: added ${plural(added, 'sample ring')}.` : 'Ring Studio: the sample rings are already there.');
       this.update();
     } catch (error) {
-      new Notice(`Ring Studio: could not download the sample rings: ${error instanceof Error ? error.message : String(error)}`);
+      new Notice(`Ring Studio: could not download the sample rings: ${errorText(error)}`);
       button.setDisabled(false);
     }
   }
@@ -280,7 +281,7 @@ async function cardImage(app: App, card: CreatorCard): Promise<Blob | null> {
     return new Blob([card.file], { type: LAYER_EXTENSIONS.has(extension) ? mimeOf(extension) : card.file.type });
   }
   const file = card.imagePath ? app.vault.getFileByPath(card.imagePath) : null;
-  if (file) return new Blob([await app.vault.readBinary(file)], { type: mimeOf(file.extension) });
+  if (file) return vaultBlob(app, file);
   if (!card.imageUrl) return null;
   if (/^https?:/i.test(card.imageUrl)) {
     const response = await requestUrl(card.imageUrl);
@@ -341,6 +342,6 @@ async function openStudio(
       return true;
     }, card.name).open();
   } catch (error) {
-    new Notice(`Ring Studio: could not open the Ring Studio: ${error instanceof Error ? error.message : String(error)}`);
+    new Notice(`Ring Studio: could not open the Ring Studio: ${errorText(error)}`);
   }
 }

@@ -4,13 +4,15 @@ import { ButtonComponent, Modal, Notice, Setting, TFile, type App } from 'obsidi
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import type { CreatorRail } from './atlas/internals.ts';
 import { hasTransparency } from './background.ts';
-import { BAKE_SIZE, bakeWebm, bakeWebp, lookOf } from './bake-webp.ts';
+import { BAKE_SIZE, bakeWebm, bakeWebp, lookOf, ringOf } from './bake-webp.ts';
 import { EffectRunner } from './effects.ts';
-import { LAYER_EXTENSIONS, mimeOf, vaultFrames, type Frames } from './frames.ts';
+import { LAYER_EXTENSIONS, vaultBlob, vaultFrames, type Frames } from './frames.ts';
 import { presetFiles, readPreset } from './presets.ts';
 import type { RecipeLook } from './recipes.ts';
 import type { RingDesign } from './ring-library.ts';
+import { freeName } from './rings.ts';
 import { escapeHolders, loadSubject, maskPng, pixelsOf, releaseEscape } from './studio.ts';
+import { errorText, plural } from './text.ts';
 
 /** A token baked from a folder's image, with what its recipe needs once Create token saves it. */
 export interface BulkToken {
@@ -103,7 +105,7 @@ export class BulkModal extends Modal {
     if (!this.tag || this.tag === name(this.folder)) this.tagInput.value = this.tag = name(value.trim());
     this.folder = value.trim();
     const count = this.app.vault.getFolderByPath(this.folder) ? imagesIn(this.app, this.folder).length : null;
-    this.count.setText(count === null ? 'No such folder.' : `${count} image${count === 1 ? '' : 's'}, not counting subfolders.`);
+    this.count.setText(count === null ? 'No such folder.' : `${plural(count, 'image')}, not counting subfolders.`);
     this.bakeButton.setDisabled(!count || !this.preset);
   }
 
@@ -122,76 +124,96 @@ export class BulkModal extends Modal {
     const look = this.preset && readPreset(await this.app.vault.read(this.preset));
     if (!look) return void new Notice(`Ring Studio: can't read the preset ${this.preset?.path ?? ''}.`);
     const images = imagesIn(this.app, this.folder);
+    // emptied since it was typed: the count says so, Bake goes off
+    if (!images.length) return this.setFolder(this.folder);
     this.baking = true;
     this.bakeButton.setDisabled(true);
     this.contentEl.findAll('input, select').forEach((el) => el.setAttr('disabled', ''));
     this.progress.el.show();
     const tokens: BulkToken[] = [];
+    const unreadable: string[] = [];
     const failed: string[] = [];
     let notCutOut = 0;
     let background: Frames | null = null;
+    let runner: EffectRunner | null = null;
     try {
       const rings = await this.rings();
       const path = look.backgroundImage !== 'ring' ? look.backgroundImage : null;
       background = path ? await vaultFrames(this.app, path) : null;
       if (path && !background) new Notice(`Ring Studio: can't read the background image ${path}; baking without it.`);
       // what the recipe keeps: the ring and background the tokens were baked with
-      const ring = rings.find((design) => design.id === look.ring) ?? rings[0];
-      const kept: RecipeLook = { ...look, ring: ring.id, backgroundImage: look.backgroundImage === 'ring' || background ? look.backgroundImage : null };
-      const runner = look.effects?.length ? new EffectRunner(BAKE_SIZE) : null;
+      const kept: RecipeLook = { ...look, ring: ringOf(rings, look.ring).id, backgroundImage: look.backgroundImage === 'ring' || background ? look.backgroundImage : null };
+      runner = look.effects?.length ? new EffectRunner(BAKE_SIZE) : null;
+      // a custom mask's cut line is the same on every image: its PNG is made once
+      let maskFile: Promise<Blob> | undefined;
+      // two images of one name (goblin.png, goblin.gif) make two tokens of one name: the second becomes "goblin 1"
+      const names = new Set<string>();
       for (const [i, image] of images.entries()) {
-        if (this.stopped) break;
+        // Create token gone: nothing left to add the tokens to
+        if (this.stopped || !this.rail()) break;
         const status = (share: number): void => this.showProgress(`Baking ${i + 1} of ${images.length}: ${image.name}`, (i + share) / images.length);
         status(0);
+        const subjectFile = await vaultBlob(this.app, image).catch(() => null);
+        const subject = subjectFile && await loadSubject(subjectFile);
+        if (!subjectFile || !subject) {
+          unreadable.push(image.name);
+          continue;
+        }
         try {
-          const subjectFile = new Blob([await this.app.vault.readBinary(image)], { type: mimeOf(image.extension) });
-          const subject = await loadSubject(subjectFile);
-          if (!subject) throw new Error("can't be read");
-          try {
-            const frames = subject.frames;
-            const baking = lookOf(kept, frames.first, rings, background?.first ?? null);
-            if (look.mask !== 'none' && !hasTransparency(pixelsOf(frames.first))) notCutOut++;
-            const animated = frames.duration > 0 || Boolean(background?.duration) || baking.effects.length > 0;
-            const token = animated ? await bakeWebm(baking, frames, background?.duration ? background : null, runner, status) : await bakeWebp(baking);
-            const file = new File([token], `${image.basename}.${animated ? 'webm' : 'webp'}`, { type: token.type });
-            // a custom mask's cut line as its recipe keeps it, as the Studio's Apply does
-            tokens.push({ file, look: kept, subject: subjectFile, mask: typeof baking.mask === 'string' ? null : await maskPng(baking.mask) });
-          } finally {
-            subject.frames.close();
-          }
+          const frames = subject.frames;
+          const baking = lookOf(kept, frames.first, rings, background?.first ?? null);
+          if (look.mask !== 'none' && !hasTransparency(pixelsOf(frames.first))) notCutOut++;
+          const animated = frames.duration > 0 || Boolean(background?.duration) || baking.effects.length > 0;
+          const token = animated ? await bakeWebm(baking, frames, background?.duration ? background : null, runner, status) : await bakeWebp(baking);
+          const name = freeName(image.basename, (candidate) => names.has(candidate.toLowerCase()));
+          names.add(name.toLowerCase());
+          const file = new File([token], `${name}.${animated ? 'webm' : 'webp'}`, { type: token.type });
+          // a custom mask's cut line as its recipe keeps it, as the Studio's Apply does
+          tokens.push({ file, look: kept, subject: subjectFile, mask: typeof baking.mask === 'string' ? null : await (maskFile ??= maskPng(baking.mask)) });
         } catch (error) {
           console.error(`Ring Studio: could not bake ${image.path}`, error);
           failed.push(image.name);
+        } finally {
+          subject.frames.close();
         }
       }
     } catch (error) {
       // before any image: no WebGL2 for the effects, the rings unreadable
-      new Notice(`Ring Studio: could not bake: ${error instanceof Error ? error.message : String(error)}`);
+      new Notice(`Ring Studio: could not bake: ${errorText(error)}`);
     } finally {
       background?.close();
+      runner?.dispose();
     }
-    await this.addCards(tokens, failed, notCutOut, images.length);
-    this.baking = false;
-    this.close();
+    try {
+      await this.addCards(tokens, unreadable, failed, notCutOut, images.length);
+    } catch (error) {
+      console.error('Ring Studio: could not add the baked tokens', error);
+      new Notice(`Ring Studio: could not add the baked tokens: ${errorText(error)}`);
+    } finally {
+      this.baking = false;
+      this.close();
+    }
   }
 
-  private async addCards(tokens: BulkToken[], failed: string[], notCutOut: number, total: number): Promise<void> {
+  private async addCards(tokens: BulkToken[], unreadable: string[], failed: string[], notCutOut: number, total: number): Promise<void> {
     const rail = this.rail();
-    if (tokens.length && !rail) return void new Notice('Ring Studio: Create token closed, so the baked tokens were not added.');
+    if (!rail) return void new Notice('Ring Studio: Create token closed, so no tokens were added.');
     let tag = this.tag.trim();
     try {
-      if (rail && tag) tag = rail.tags.find((each) => each.toLowerCase() === tag.toLowerCase()) ?? await rail.createTag(tag);
+      // no tokens: no tag left empty in the collection
+      if (tag && tokens.length) tag = rail.tags.find((each) => each.toLowerCase() === tag.toLowerCase()) ?? await rail.createTag(tag);
     } catch (error) {
-      new Notice(`Ring Studio: could not make the tag ${tag}: ${error instanceof Error ? error.message : String(error)}`);
+      new Notice(`Ring Studio: could not make the tag ${tag}: ${errorText(error)}`);
       tag = '';
     }
     // kept for their recipes only once their cards are in: a bake whose creator closed has nothing to wait for
-    if (rail) for (const token of tokens) await this.baked(token);
-    rail?.addCards(tokens.map(({ file }) => ({ file, name: file.name.replace(/\.[^.]+$/, ''), tags: tag ? [tag] : [] })));
-    const lines = [`Ring Studio: added ${tokens.length} of ${total} token${total === 1 ? '' : 's'}${tag ? ` tagged ${tag}` : ''}. Review them, then click Create.`];
-    if (failed.length) lines.push(`Could not read: ${failed.join(', ')}.`);
+    for (const token of tokens) await this.baked(token);
+    rail.addCards(tokens.map(({ file }) => ({ file, name: file.name.replace(/\.[^.]+$/, ''), tags: tag ? [tag] : [] })));
+    const lines = [`Ring Studio: added ${tokens.length} of ${plural(total, 'token')}${tag && tokens.length ? ` tagged ${tag}` : ''}. Review them, then click Create.`];
+    if (unreadable.length) lines.push(`Could not read: ${unreadable.join(', ')}.`);
+    if (failed.length) lines.push(`Could not bake (the console says why): ${failed.join(', ')}.`);
     if (notCutOut) lines.push(`${notCutOut} ${notCutOut === 1 ? "isn't" : "aren't"} cut out, so the pop-out covers the ring.`);
-    new Notice(lines.join('\n'), failed.length || notCutOut ? 0 : undefined);
+    new Notice(lines.join('\n'), unreadable.length || failed.length || notCutOut ? 0 : undefined);
   }
 
   onClose(): void {

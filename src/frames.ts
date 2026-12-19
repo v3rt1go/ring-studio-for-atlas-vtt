@@ -1,6 +1,6 @@
 // Animated layers (ADR 0007): a subject's or a background's frames over time, as the bitmaps the bake draws. A still is
 // one frame that lasts forever. `frameTimes` is pure, so it is tested; the rest needs the DOM.
-import type { App } from 'obsidian';
+import type { App, TFile } from 'obsidian';
 import { isAnimated } from './animated.ts';
 
 /** Frames are taken at this rate, for a loop of at most `LONGEST` ms. */
@@ -125,10 +125,15 @@ export async function loadFrames(file: Blob): Promise<Frames | null> {
   }
 }
 
+/** A vault file's bytes, typed by its extension. */
+export async function vaultBlob(app: App, file: TFile): Promise<Blob> {
+  return new Blob([await app.vault.readBinary(file)], { type: mimeOf(file.extension) });
+}
+
 /** A vault image's or video's frames; null where it is gone or the browser can't read it. */
 export async function vaultFrames(app: App, path: string): Promise<Frames | null> {
   const file = app.vault.getFileByPath(path);
-  return file && loadFrames(new Blob([await app.vault.readBinary(file)], { type: mimeOf(file.extension) }));
+  return file && loadFrames(await vaultBlob(app, file));
 }
 
 const MIME: Record<string, string> = {

@@ -4,6 +4,7 @@
 import { requestUrl, type App, type TFile } from 'obsidian';
 import atlasRing from './atlas-ring.webp';
 import { madeFolder } from './recipes.ts';
+import { plural } from './text.ts';
 import { filesIn } from './vault.ts';
 import { foundryFootprint, freeName, ringEdges, ringJson, ringShape, uploadKind, type RingShape } from './rings.ts';
 
@@ -149,7 +150,7 @@ export async function uploadRing(app: App, studioFolder: string, size: number, f
   const file = await app.vault.createBinary(`${folder}/${name}.${saved}`, data ?? await image.arrayBuffer());
   const ring = await vaultRing(app, file, size);
   const what = found.kind === 'set'
-    ? `Ring set: ${found.sizes} size${found.sizes === 1 ? '' : 's'}${found.backgrounds ? ', with backgrounds' : ''}.`
+    ? `Ring set: ${plural(found.sizes, 'size')}${found.backgrounds ? ', with backgrounds' : ''}.`
     : 'Ring found.';
   return { ring, message: `${what}${name === wanted ? '' : ` Saved as ${name}.`}` };
 }

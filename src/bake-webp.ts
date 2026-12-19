@@ -26,6 +26,11 @@ export interface Look {
   effects: Effect[];
 }
 
+/** A ring by its id; gone: the first of `rings`. */
+export function ringOf(rings: readonly RingDesign[], id: string): RingDesign {
+  return rings.find((design) => design.id === id) ?? rings[0];
+}
+
 /**
  * A recipe's or a preset's look on a subject, without a Studio: its ring by id (gone: the first of `rings`), a custom
  * mask as its cut line's pixels (the painting stays with its own subject), its background image as given, loaded.
@@ -35,7 +40,7 @@ export function lookOf(
 ): Look {
   return {
     ...look, subject, framing: { ...framing },
-    ring: rings.find((design) => design.id === ring) ?? rings[0],
+    ring: ringOf(rings, ring),
     mask: mask === 'custom' ? lineMask(maskLine ?? PRESET_LINES.top, BAKE_SIZE) : mask,
     backgroundImage: backgroundImage === 'ring' ? 'ring' : background,
     effects: effects.map((effect) => ({ ...effect })),

@@ -165,12 +165,14 @@ function readRail(creator: Element): CreatorRail | null {
  */
 async function carryOver(creator: Element, source: ReturnType<typeof previewOf>, toId: unknown): Promise<void> {
   if (!source || typeof toId !== 'string') return;
-  const patch = { tags: Array.isArray(source.tags) ? source.tags : [], size: source.size };
+  // a source without a size keeps the new card's: waiting for `undefined` would never end
+  const patch = { tags: Array.isArray(source.tags) ? source.tags : [], ...(typeof source.size === 'number' ? { size: source.size } : {}) };
   await until(() => {
     const previews = railProps(creator)?.previews;
     const now = previews?.previews.find((preview) => preview.id === toId);
     if (!previews || !now) return true;
-    if (!now.isOptimizing && JSON.stringify(now.tags ?? []) === JSON.stringify(patch.tags) && now.size === patch.size) return true;
+    const sameTags = JSON.stringify([...(Array.isArray(now.tags) ? now.tags : [])].sort()) === JSON.stringify([...patch.tags].sort());
+    if (!now.isOptimizing && sameTags && (patch.size === undefined || now.size === patch.size)) return true;
     previews.update(toId, patch);
     return false;
   });
