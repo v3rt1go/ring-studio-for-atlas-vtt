@@ -128,7 +128,7 @@
 }
 
 /* Preset and each group: a card */
-.ring-studio__controls .ring-studio__preset,
+.ring-studio__preset,
 .ring-studio__group {
   flex: none;
   border: var(--border-width) solid var(--background-modifier-border);
@@ -136,10 +136,7 @@
   background: var(--background-secondary);
 }
 
-.ring-studio__controls .ring-studio__preset {
-  padding: var(--size-4-3);
-}
-
+.ring-studio__preset-head,
 .ring-studio__group > summary {
   display: flex;
   align-items: center;
@@ -159,6 +156,7 @@
   background: var(--background-modifier-hover);
 }
 
+.ring-studio__preset-head .ring-studio__icon,
 .ring-studio__group > summary .ring-studio__icon {
   display: flex;
   color: var(--text-muted);
@@ -193,13 +191,69 @@
   border-bottom-right-radius: 0;
 }
 
+.ring-studio__preset-head {
+  cursor: default;
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+}
+
+.ring-studio__preset-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding: var(--size-4-3);
+}
+
+.ring-studio__preset-row {
+  display: flex;
+  gap: var(--size-4-2);
+}
+
+/* the chosen preset, as a menu shows its value: the name to the left, the arrows to the right */
+.ring-studio__preset-row .ring-studio__preset-choose {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+}
+
+.ring-studio__preset-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ring-studio__preset-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: var(--line-height-tight);
+}
+
+/* room under the title, and above the card's edge; `.ring-studio` first, to outrank Obsidian's modal padding on a setting */
 .ring-studio__group-body {
-  padding: 0 var(--size-4-3) var(--size-4-1);
+  padding: var(--size-4-3);
   border-top: var(--border-width) solid var(--background-modifier-border);
 }
 
-.ring-studio__group-body > div.setting-item:first-of-type {
+.ring-studio .ring-studio__group-body > div.setting-item:first-of-type {
   border-top: none;
+  padding-top: 0;
+}
+
+.ring-studio.modal .ring-studio__group-body > div.setting-item:last-of-type {
+  padding-bottom: 0;
+}
+
+/* a colour in a summary */
+.ring-studio__swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.3em;
+  vertical-align: -0.05em;
+  border-radius: 50%;
+  border: var(--border-width) solid var(--background-modifier-border-hover);
+  background: var(--ring-studio-swatch);
 }
 
 /* a setting with no name (Effects): its help text beside its controls */
@@ -292,7 +346,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--size-4-2);
-  padding-bottom: var(--size-4-3);
 }
 
 /* the mask editor, under the step previews */
@@ -411,14 +464,57 @@
   border-radius: var(--radius-s);
 }
 
-.ring-studio__preset-suggestion .ring-studio__thumb {
-  width: 56px;
-  height: 56px;
+.ring-studio__preset-suggestion {
+  align-items: flex-start;
 }
 
-.ring-studio__suggestion-note {
+.ring-studio__preset-suggestion .ring-studio__thumb {
+  width: 64px;
+  height: 64px;
+}
+
+.ring-studio__preset-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+}
+
+.ring-studio__preset-name {
+  font-weight: var(--font-semibold);
+}
+
+/* the preset's look, a line a Studio group, two to a row */
+.ring-studio__preset-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--size-2-2) var(--size-4-3);
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
+}
+
+.ring-studio__preset-summary > div {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-3);
+  min-width: 0;
+}
+
+.ring-studio__preset-summary > div > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ring-studio__preset-summary .ring-studio__icon {
+  display: flex;
+  flex: none;
+}
+
+.ring-studio__preset-summary .ring-studio__icon svg {
+  width: 12px;
+  height: 12px;
 }
 
 .ring-studio__ring-found:not(:empty) {
@@ -437,10 +533,6 @@
 }
 
 /* Effects: a line each, its icon before its name */
-/* room between the last effect and the line above Add effect… */
-.ring-studio__effects:not(:empty) {
-  padding-bottom: var(--size-4-3);
-}
 
 .ring-studio__effect .setting-item-name,
 .ring-studio__effect-suggestion {

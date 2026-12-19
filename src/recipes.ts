@@ -37,6 +37,17 @@ export function recipeName(imagePath: string): string {
   return encodeURIComponent(imagePath).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
+/** A look in a line for each of the Studio's groups: what a closed group and the preset picker say of it. */
+export function lookSummary(look: RecipeLook, ringName: string): Record<'subject' | 'ring' | 'background' | 'effects', string> {
+  const { framing, mask, ringShare, ringColour, background, backgroundImage, effects = [] } = look;
+  return {
+    subject: `Zoom ${framing.zoom.toFixed(2)} · pop-out ${mask === 'none' ? 'off' : mask}`,
+    ring: `${ringName} · ${ringShare.toFixed(2)}${ringColour.toLowerCase() === '#ffffff' ? '' : ` · ${ringColour}`}`,
+    background: backgroundImage === 'ring' ? "The ring set's" : backgroundImage ? backgroundImage.split('/').pop() ?? '' : background ? `Colour ${background}` : 'None',
+    effects: effects.map((effect) => EFFECTS.find((kind) => kind.id === effect.id)?.name ?? effect.id).join(', ') || 'None',
+  };
+}
+
 /** A recipe's or a preset's file text. */
 export function recipeText(recipe: Recipe | RecipeLook): string {
   return JSON.stringify(recipe, null, 2);

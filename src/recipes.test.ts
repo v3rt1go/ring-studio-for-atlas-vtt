@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { App, TFile } from 'obsidian';
-import { loadRecipe, moveRecipe, readRecipe, recipeName, recipeText, saveRecipe, type Recipe } from './recipes.ts';
+import { loadRecipe, lookSummary, moveRecipe, readRecipe, recipeName, recipeText, saveRecipe, type Recipe } from './recipes.ts';
 
 const RECIPE: Recipe = {
   image: 'atlas-vtt/assets/Goblin_1764950000000_ab12cd.webp',
@@ -13,6 +13,18 @@ const RECIPE: Recipe = {
   mask: 'top-left',
   framing: { zoom: 1.4, x: 0.05, y: -0.1 },
 };
+
+test('a look summed up as the Studio groups say it', () => {
+  assert.deepEqual(lookSummary({ ...RECIPE, backgroundImage: 'Ring Studio/Backgrounds/cave.webp', effects: [{ id: 'fire', target: 'ring', colour: '#ff6a00', strength: 0.6 }] }, 'Gold'), {
+    subject: 'Zoom 1.40 · pop-out top-left',
+    ring: 'Gold · 0.85 · #ffcc00',
+    background: 'cave.webp',
+    effects: 'Fire',
+  });
+  assert.deepEqual(lookSummary({ ...RECIPE, mask: 'none', ringColour: '#FFFFFF' }, 'Gold'), {
+    subject: 'Zoom 1.40 · pop-out off', ring: 'Gold · 0.85', background: 'Colour #2e3440', effects: 'None',
+  });
+});
 
 test('a recipe written and read back is the same recipe', () => {
   assert.deepEqual(readRecipe(recipeText(RECIPE), RECIPE.image), RECIPE);
