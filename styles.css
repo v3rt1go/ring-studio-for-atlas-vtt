@@ -11,10 +11,11 @@
   height: var(--icon-s);
 }
 
-/* a fixed height: the settings scroll in their own column, the previews stay put */
+/* at least 760 px, taller while the previews need it (the mask editor open); the settings scroll in their own column, the previews stay put */
 .ring-studio {
   width: min(880px, 94vw);
-  height: min(760px, 88vh);
+  min-height: min(760px, 88vh);
+  max-height: 94vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -105,7 +106,7 @@
   gap: var(--size-4-4);
 }
 
-/* only scrolls while the mask editor makes it taller than the window */
+/* only scrolls when the window is too short for the Studio to fit it */
 .ring-studio__previews {
   display: flex;
   flex-direction: column;
@@ -120,6 +121,8 @@
 
 .ring-studio__controls {
   min-height: 0;
+  /* sized as if empty: the previews set the Studio's height, the settings scroll in what is left */
+  contain: size;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
