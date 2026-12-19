@@ -54,13 +54,26 @@ function readEffects(value: unknown): Effect[] {
       : []));
 }
 
-/** A recipe file's JSON, unchecked; null where it isn't JSON. */
-function parsed(text: string): Partial<Recipe> | null {
+/** A recipe or preset file's JSON, unchecked; null where it isn't JSON. */
+export function parsed(text: string): Partial<Recipe> | null {
   try {
     return JSON.parse(text) as Partial<Recipe> | null;
   } catch {
     return null;
   }
+}
+
+/** The look part of a recipe or a preset as checked, or null where it isn't good; a custom mask needs a good cut line. */
+export function readLook(r: Partial<Recipe>): RecipeLook | null {
+  const f = r.framing;
+  const line = r.maskLine;
+  const custom = r.mask === 'custom'
+    && typeof line === 'object' && line !== null && isNumber(line.angle) && isNumber(line.offset) && isNumber(line.softness);
+  const valid = typeof r.ring === 'string' && isColour(r.ringColour) && isNumber(r.ringShare)
+    && (r.background === null || isColour(r.background)) && (r.backgroundImage == null || typeof r.backgroundImage === 'string') && (MASK_PRESETS.includes(r.mask as MaskPreset) || custom)
+    && typeof f === 'object' && f !== null && isNumber(f.zoom) && isNumber(f.x) && isNumber(f.y);
+  if (!valid) return null;
+  return r.effects === undefined ? (r as RecipeLook) : { ...(r as RecipeLook), effects: readEffects(r.effects) };
 }
 
 /**
@@ -71,16 +84,9 @@ function parsed(text: string): Partial<Recipe> | null {
  */
 export function readRecipe(text: string, imagePath: string | null): Recipe | null {
   const { imageSize: _, ...r } = (parsed(text) ?? {}) as Partial<Recipe> & { imageSize?: unknown };
-  const f = r?.framing;
-  const line = r.maskLine;
-  const custom = r.mask === 'custom' && typeof r.maskImage === 'string'
-    && typeof line === 'object' && line !== null && isNumber(line.angle) && isNumber(line.offset) && isNumber(line.softness);
-  const valid = imagePath !== null && r.image === imagePath
-    && typeof r.subject === 'string' && typeof r.ring === 'string' && isColour(r.ringColour) && isNumber(r.ringShare)
-    && (r.background === null || isColour(r.background)) && (r.backgroundImage == null || typeof r.backgroundImage === 'string') && (MASK_PRESETS.includes(r.mask as MaskPreset) || custom)
-    && typeof f === 'object' && f !== null && isNumber(f.zoom) && isNumber(f.x) && isNumber(f.y);
-  if (!valid) return null;
-  return r.effects === undefined ? (r as Recipe) : { ...(r as Recipe), effects: readEffects(r.effects) };
+  const look = readLook(r);
+  const valid = look && imagePath !== null && r.image === imagePath && typeof r.subject === 'string' && (r.mask !== 'custom' || typeof r.maskImage === 'string');
+  return valid ? { ...(r as Recipe), ...look } : null;
 }
 
 /** Makes the folder and its parents when missing. */
@@ -89,7 +95,7 @@ export async function madeFolder(app: App, path: string): Promise<string> {
   return path;
 }
 
-async function write(app: App, path: string, data: string | ArrayBuffer): Promise<void> {
+export async function write(app: App, path: string, data: string | ArrayBuffer): Promise<void> {
   const file = app.vault.getFileByPath(path);
   if (typeof data === 'string') await (file ? app.vault.modify(file, data) : app.vault.create(path, data));
   else await (file ? app.vault.modifyBinary(file, data) : app.vault.createBinary(path, data));

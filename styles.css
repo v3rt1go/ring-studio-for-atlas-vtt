@@ -356,3 +356,20 @@
 .ring-studio__effect-suggestion.is-selected canvas {
   visibility: visible;
 }
+
+/* Save as preset…: what the preset keeps */
+.ring-studio__kept {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--size-2-2) var(--size-4-4);
+  margin: var(--size-4-2) 0;
+  font-size: var(--font-ui-small);
+}
+
+.ring-studio__kept dt {
+  color: var(--text-muted);
+}
+
+.ring-studio__kept dd {
+  margin: 0;
+}

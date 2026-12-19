@@ -82,7 +82,7 @@ class RingStudioSettingTab extends PluginSettingTab {
         items: [
           {
             name: 'Folder',
-            desc: 'The vault folder for rings (Rings/), subjects (Subjects/), backgrounds (Backgrounds/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.',
+            desc: 'The vault folder for rings (Rings/), subjects (Subjects/), backgrounds (Backgrounds/), presets (Presets/) and recipes (Recipes/). Changing it moves nothing: move the old folder yourself.',
             control: { type: 'folder', key: 'folder', placeholder: DEFAULT_FOLDER },
           },
           {

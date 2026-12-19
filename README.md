@@ -16,6 +16,7 @@ A community plugin. Not made, endorsed or supported by Atlas VTT.
 - Animated subjects and backgrounds (GIF, WebP, WebM, MP4) bake into a looping WebM.
 - The ring is baked into the token image, so every player sees it, Atlas Online included. Atlas' own ring is switched off for you, on your maps too.
 - Every token keeps a recipe. Open the Studio again and change one thing.
+- **Presets**: save a look (ring, colours, background, pop-out, effects, framing) and start another token from it.
 
 ## Install
 
@@ -49,6 +50,8 @@ Open Create token or Edit token in Atlas and click **Ring Studio** on a token. S
 
 **Effects.** **Add effect…** lists them, with a moving preview of your token. Each one gets a target (Ring, Inside, Token or Aura), a colour and a strength. Stack as many as you like; later ones draw over earlier ones. A token with effects is saved as a looping WebM of 1 to 2 MB.
 
+**Presets.** **Save as preset…** keeps the look you have under a name: everything but the art. On another token, pick it under **Preset** and only the art changes; then adjust anything. A painted pop-out mask is kept as its line, since the painting only fits the art it was painted on. Presets are files in `Ring Studio/Presets`: rename or delete them there.
+
 **Ring Color.** Atlas' *Ring Color* on a placed baked token draws a thin band around it, so you can tell copies apart. Players on Atlas Online don't see the band.
 
 ## Your own rings
@@ -68,7 +71,7 @@ Upload any ring image with a transparent opening, or a Foundry ring set (the she
 
 ## Files and network
 
-Ring Studio keeps everything in one vault folder (`Ring Studio` by default): `Rings/`, `Subjects/`, `Backgrounds/` and `Recipes/`. It also reads Atlas' `atlas-vtt/` folder, to switch the ring off on your closed maps. It never lists the rest of your vault. A map moved out of `atlas-vtt/` only gets updated while it's open.
+Ring Studio keeps everything in one vault folder (`Ring Studio` by default): `Rings/`, `Subjects/`, `Backgrounds/`, `Presets/` and `Recipes/`. It also reads Atlas' `atlas-vtt/` folder, to switch the ring off on your closed maps. It never lists the rest of your vault. A map moved out of `atlas-vtt/` only gets updated while it's open.
 
 It works offline. It goes online only to download the sample rings when you ask, and to open a token whose picture is a web address. It sends nothing about you or your vault anywhere.
 
