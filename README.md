@@ -1,79 +1,98 @@
 # Ring Studio for Atlas VTT
 
-Foundry-style token rings for [Atlas VTT](https://github.com/atlas-vtt/atlas-vtt). Put your token art in a ring, give it a background, and let a head or an axe break out over the frame. Animated art stays animated.
+[![Compatible with Atlas VTT](https://atlas-vtt.dev/brand/compatible-with-atlas-vtt-dark.svg)](https://atlas-vtt.dev/)
 
-![Six tokens made in Ring Studio, the top three animated](assets/tokens.webp)
+Beautiful token rings for [Atlas VTT](https://atlas-vtt.dev/), made right inside Obsidian. Put your art in a ring, give it a background, let a dragon's wings or an orc's axe break out over the frame, and add a burning, crackling or glowing ring. Animated art stays animated.
 
-A community plugin. Not made, endorsed or supported by Atlas VTT.
+![Six tokens made in Ring Studio: a red dragon breathing fire through a burning ring, an orc swinging his axe out of the frame, an animated mage and more](assets/tokens.webp)
+
+A community plugin for Atlas VTT. Not made, endorsed or supported by the Atlas VTT team.
+
+**Step-by-step guides with pictures: [the wiki](https://github.com/v3rt1go/ring-studio-for-atlas-vtt/wiki).**
+
+## Highlights
+
+### Everything in one window
+
+Click **Ring Studio** on any token in Atlas' Create token or Edit token. Pick a ring, a background and effects, drag and zoom the art, and see the token as your players will.
+
+![The Ring Studio with a red dragon in a burning ring](assets/studio.webp)
+
+### Break out of the frame
+
+**Pop-out** draws the art over the ring: heads, horns, wings and weapons rise out of the token. Pick a side, or paint exactly what pops out. Here the dragon's fire breath bursts out of the bottom of the ring.
+
+![The mask editor: the dragon's wings and its fire breath painted to pop out](assets/mask-editor.webp)
+
+### Animated effects
+
+Fire, Lightning, Ice, Radiant, Necrotic, an arcane aura and more, each with a moving preview of your token. Put them on the ring, inside it or around the token, and stack as many as you like.
+
+![Choosing an effect, with a live preview of the token](assets/effects.webp)
+
+### Presets
+
+Save a look you like and use it again on the next token: only the art changes.
+
+![Choosing a preset; each shows the current token in that look](assets/preset-pick.webp)
+
+### A whole folder at once
+
+Point Ring Studio at a folder of art and a preset: every image becomes a finished token, ready to review and create.
+
+![Baking a folder of monsters with one preset](assets/bulk-dialog.webp)
+
+![Six finished tokens added to Create token, all under one tag](assets/bulk-cards.webp)
 
 ## Features
 
 - A **Ring Studio** button on every token in Atlas' Create token and Edit token.
-- Any ring: the Atlas ring, a plain band in any colour, three sample rings, your own images, and Foundry VTT ring sets. Odd shapes work too: wings, spikes, shields.
-- **Pop-out**: art that rises over the ring. Pick a side, or paint the mask yourself.
-- Backgrounds: a colour, an image or video, or the one a ring set comes with.
-- Animated effects: Fire, Lightning, Ice, Radiant, an aura and more, on the ring, inside it or around the token.
-- Animated subjects and backgrounds (GIF, WebP, WebM, MP4) bake into a looping WebM.
-- The ring is baked into the token image, so every player sees it, Atlas Online included. Atlas' own ring is switched off for you, on your maps too.
-- Every token keeps a recipe. Open the Studio again and change one thing.
-- **Presets**: save a look (ring, colours, background, pop-out, effects, framing) and start another token from it.
+- Rings: the Atlas ring, a plain band in any colour, three free sample rings, your own ring images and Foundry VTT ring sets. Wings, spikes and shields work too.
+- Tint any ring with a colour and choose how thick it is.
+- Backgrounds: a colour, a picture or a video, or the one that comes with a ring set.
+- Pop-out: art that rises over the ring, on the side you pick or painted by hand with a line, a brush or a polygon.
+- 15 animated effects (Fire, Smoke, Fog, Lightning, Water, Ice, Acid, Poison, Radiant, Necrotic, Arcane, Psychic, Force, Thunder, Rage), each with its own colour and strength.
+- Animated art (GIF, animated WebP, WebM, MP4) stays animated.
+- The ring is part of the token picture, so every player sees it, on Atlas Online too. Atlas' own ring is switched off for you.
+- Every token remembers how it was made: open the Studio again and change one thing.
+- Presets: save a look and reuse it on any token.
+- Bake a whole folder of art with one preset, tagged together.
+- Download a finished token to your computer.
+- Atlas' *Ring Color* still works on placed tokens, so you can tell copies apart (players on Atlas Online don't see it).
 
 ## Install
 
 In Obsidian, open **Settings → Community plugins → Browse**, search for **Ring Studio for Atlas VTT**, then install and enable it. Or open its page in the [plugin directory](https://community.obsidian.md/plugins/ring-studio-atlas-vtt).
 
-You need Obsidian 1.13 or later on desktop, and Atlas VTT (tested with 0.23.0).
+You need Obsidian 1.13 or later on a desktop computer, and [Atlas VTT](https://atlas-vtt.dev/) (tested with 0.23.0).
 
 For three more rings (Aged brass, Brushed silver, Forged steel), click **Download** next to *Sample rings* in the plugin's settings.
 
-## Using it
+## Getting started
 
-Open Create token or Edit token in Atlas and click **Ring Studio** on a token. Set it up, click **Apply**, then save the token with Atlas' Create or Update as usual. **Download** saves the image to your computer instead.
+1. In Atlas, open **Create token** (or **Edit token**) and add your art.
+2. Click **Ring Studio** on the token, pick a ring, a background and anything else you like, then click **Apply**.
+3. Click Atlas' **Create** (or **Update**) as usual.
 
-![The Ring Studio over Atlas' Create token](assets/studio.png)
-
-**Preview.** Drag to move the art, scroll or pinch to zoom. Underneath: the art as given, the art with its mask, and the token at map size.
-
-![The preview and its three small steps](assets/area-preview.png)
-
-**Subject and ring.** Upload or pick the art (it's kept in `Ring Studio/Subjects`). The ring row has the Atlas ring, the plain band and the last rings you used; **Vault** lists the rest. **Ring colour** tints the ring, and **Ring share** sets how much of the cell it fills.
-
-![The ring row](assets/area-ring.png)
-
-**Background, zoom and pop-out.** Pop-out draws the art over the ring on the side you pick. It needs art with a transparent background: Ring Studio doesn't remove backgrounds, so cut the art out in another tool first.
-
-![Background, Zoom and Pop-out](assets/area-look.png)
-
-**Mask editor.** For a custom pop-out: move and turn a line, paint with a brush, or draw a polygon. `[` and `]` change the brush size, `X` swaps paint and erase, `Cmd/Ctrl+Z` undoes.
-
-![The mask editor](assets/area-mask.png)
-
-**Effects.** **Add effect…** lists them, with a moving preview of your token. Each one gets a target (Ring, Inside, Token or Aura), a colour and a strength. Stack as many as you like; later ones draw over earlier ones. A token with effects is saved as a looping WebM of 1 to 2 MB.
-
-**Presets.** **Save as preset…** keeps the look you have under a name: everything but the art. On another token, pick it under **Preset** and only the art changes; then adjust anything. A painted pop-out mask is kept as its line, since the painting only fits the art it was painted on. Presets are files in `Ring Studio/Presets`: rename or delete them there.
-
-**A folder at once.** In Create token, pick the collection, then click **Ring Studio: from folder…** under the image sources. Choose a vault folder, a preset and a tag: every image in the folder (not its subfolders) is baked with the preset and added as a card with the tag and the Atlas ring off. Review them, adjust any in the Ring Studio, then click Create. Animated images and presets with effects take a few seconds each; Cancel stops after the current one and keeps what was baked.
-
-**Ring Color.** Atlas' *Ring Color* on a placed baked token draws a thin band around it, so you can tell copies apart. Players on Atlas Online don't see the band.
+Pop-out works best with art that already has a transparent background: Ring Studio doesn't remove backgrounds, so cut the art out in another tool first.
 
 ## Your own rings
 
-Upload any ring image with a transparent opening, or a Foundry ring set (the sheet and its `.json` together). Ring Studio finds the opening and writes the `.json` for you. Details, and how to make a ring set: [RINGS.md](RINGS.md).
+Upload any ring picture with a see-through middle, or a Foundry VTT ring set. Ring Studio finds the opening for you. How to make your own: [RINGS.md](RINGS.md).
 
-## Limitations
+## Good to know
 
 - Desktop only. Not tested with Obsidian Sync.
-- Ring Studio uses parts of Atlas that have no official API yet, so an Atlas update can break it until Ring Studio catches up.
-- Tokens are 400 × 400 px. Large and bigger tokens are stretched from that.
-- Animated tokens loop for up to 10 seconds and are recorded in real time: keep Obsidian in front while one bakes.
-- Atlas plays at most 16 different token videos at once (4 on a tablet); the rest freeze. Effects make a token a video, so on a busy map some may stand still.
-- An aura glows in the room round the art: the higher the ring share, the less it shows.
-- Pop-out stays inside the token's cell, and the mask stays with the ring, so frame the art first.
-- Switching Atlas' ring back on draws a second ring around the baked one.
+- Ring Studio uses parts of Atlas that have no official support for plugins yet, so an Atlas update can break it until Ring Studio catches up.
+- Tokens are 400 × 400 pixels; larger tokens are stretched from that.
+- Animated tokens loop for up to 10 seconds and are recorded as they play: keep Obsidian in front while one is made.
+- Atlas plays up to 16 different animated tokens at once (4 on a tablet); the rest stand still.
+- Pop-out stays inside the token's square, so frame the art before you paint.
+- Turning Atlas' own ring back on draws a second ring around the baked one.
 
-## Files and network
+## Your files and privacy
 
-Ring Studio keeps everything in one vault folder (`Ring Studio` by default): `Rings/`, `Subjects/`, `Backgrounds/`, `Presets/` and `Recipes/`. It also reads Atlas' `atlas-vtt/` folder, to switch the ring off on your closed maps. It never lists the rest of your vault. A map moved out of `atlas-vtt/` only gets updated while it's open.
+Ring Studio keeps its rings, art, backgrounds, presets and recipes in one vault folder (`Ring Studio` by default). It also reads Atlas' `atlas-vtt/` folder, to switch the Atlas ring off on your maps. It never looks through the rest of your vault.
 
 It works offline. It goes online only to download the sample rings when you ask, and to open a token whose picture is a web address. It sends nothing about you or your vault anywhere.
 
