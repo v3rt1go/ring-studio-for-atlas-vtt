@@ -446,7 +446,7 @@ export class RingStudio extends Modal {
   /** The settings, drawn again when a preset is applied. */
   private controls!: HTMLElement;
   /** The groups open, by title: kept while Obsidian runs, so the Studio opens again as it was left. */
-  private static readonly openGroups = new Set(['Preset', 'Ring']);
+  private static readonly openGroups = new Set(['Ring']);
   /** Each group's one-line summary of its settings, shown beside its title. */
   private hints: (readonly [HTMLElement, Group])[] = [];
   private presetButton!: ButtonComponent;
