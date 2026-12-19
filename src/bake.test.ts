@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, subjectBox, zoomAt, type Rgba } from './bake.ts';
+import { auraPixels, bakeLayerPixels, bakePixels, layOver, plainBand, clearTop, subjectBox, zoomAt, type Rgba } from './bake.ts';
 import { maskPixels, paintStroke } from './masks.ts';
 
 // A 100 × 100 canvas: at ring share 0.8 the plain band's outer edge is 40 px from the centre (50, 50).
@@ -146,4 +146,15 @@ test('zooming at a point keeps the subject under that point, within 0.5 to 3', (
   assert.equal((300 - before.y) / before.height, (300 - after.y) / after.height);
   assert.equal(zoomAt({ zoom: 2, x: 0, y: 0 }, 10, 0.5, 0.5).zoom, 3);
   assert.deepEqual(zoomAt({ zoom: 0.5, x: 0.1, y: 0 }, 0.5, 0, 0), { zoom: 0.5, x: 0.1, y: 0 });
+});
+
+test('clearTop moves a subject whose art starts above the canvas down to its top, and leaves one inside alone', () => {
+  // 1 × 4, the top row see-through: fitted on 400 by height, rows are 100 px; zoom 2 puts the box at -200
+  const subject = { width: 1, height: 4, data: new Uint8ClampedArray([0, 0, 0, 0, 9, 9, 9, 255, 9, 9, 9, 255, 9, 9, 9, 255]) };
+  // art from row 1: at -200 + 200 = 0 already
+  assert.deepEqual(clearTop(subject, 400, { zoom: 2, x: 0, y: 0 }), { zoom: 2, x: 0, y: 0 });
+  // moved up 0.1 (40 px): moved back down
+  assert.ok(Math.abs(clearTop(subject, 400, { zoom: 2, x: 0.2, y: -0.1 }).y) < 1e-12);
+  assert.equal(clearTop(subject, 400, { zoom: 2, x: 0.2, y: -0.1 }).x, 0.2);
+  assert.deepEqual(clearTop({ width: 1, height: 1, data: new Uint8ClampedArray(4) }, 400, { zoom: 2, x: 0, y: -0.3 }), { zoom: 2, x: 0, y: -0.3 });
 });

@@ -205,3 +205,17 @@ export function zoomAt(framing: Framing, factor: number, px: number, py: number)
   // the subject's centre sits at 0.5 + x; it moves away from the point by k
   return { zoom, x: px + (0.5 + framing.x - px) * k - 0.5, y: py + (0.5 + framing.y - py) * k - 0.5 };
 }
+
+/**
+ * The framing moved down just enough that the subject's art (alpha 16 and up) starts at or below the canvas' top, else as
+ * given: a preset framed on one subject would cut a taller one's head off flat at the top.
+ */
+export function clearTop(subject: Rgba, size: number, framing: Framing): Framing {
+  const { data, width, height } = subject;
+  let first = 3;
+  while (first < data.length && data[first] < 16) first += 4;
+  if (first >= data.length) return framing;
+  const box = subjectBox(width, height, size, framing);
+  const top = box.y + (Math.floor(first / 4 / width) / height) * box.height;
+  return top < 0 ? { ...framing, y: framing.y - top / size } : framing;
+}

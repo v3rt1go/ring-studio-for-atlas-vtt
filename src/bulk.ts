@@ -4,9 +4,11 @@ import { ButtonComponent, FuzzySuggestModal, Modal, Notice, Setting, TFile, type
 import { NATIVE_MODAL_CLASSES } from './atlas/dom.ts';
 import type { CreatorRail } from './atlas/internals.ts';
 import { hasTransparency } from './background.ts';
+import { clearTop } from './bake.ts';
 import { BAKE_SIZE, bakeWebm, bakeWebp, lookOf, ringOf } from './bake-webp.ts';
 import { EffectRunner } from './effects.ts';
 import { LAYER_EXTENSIONS, vaultBlob, vaultFrames, type Frames } from './frames.ts';
+import { maskPixels } from './masks.ts';
 import { presetFiles, readPreset } from './presets.ts';
 import type { RecipeLook } from './recipes.ts';
 import type { RingDesign } from './ring-library.ts';
@@ -187,14 +189,19 @@ export class BulkModal extends Modal {
         try {
           const frames = subject.frames;
           const baking = lookOf(kept, frames.first, rings, background?.first ?? null);
-          if (look.mask !== 'none' && !hasTransparency(pixelsOf(frames.first))) notCutOut++;
+          // read only for a pop-out: a large image is many MB of pixels
+          const pixels = look.mask !== 'none' ? pixelsOf(frames.first) : null;
+          if (pixels && !hasTransparency(pixels)) notCutOut++;
+          // the preset was framed on another subject: a taller one popping out at the top would be cut off flat there
+          const mask = typeof baking.mask === 'string' ? maskPixels(baking.mask, BAKE_SIZE) : baking.mask;
+          if (pixels && mask.subarray(0, BAKE_SIZE).some((value) => value > 0)) baking.framing = clearTop(pixels, BAKE_SIZE, baking.framing);
           const animated = frames.duration > 0 || Boolean(background?.duration) || baking.effects.length > 0;
           const token = animated ? await bakeWebm(baking, frames, background?.duration ? background : null, runner, status) : await bakeWebp(baking);
           const name = freeName(image.basename, (candidate) => names.has(candidate.toLowerCase()));
           names.add(name.toLowerCase());
           const file = new File([token], `${name}.${animated ? 'webm' : 'webp'}`, { type: token.type });
           // a custom mask's cut line as its recipe keeps it, as the Studio's Apply does
-          tokens.push({ file, look: kept, subject: subjectFile, mask: typeof baking.mask === 'string' ? null : await (maskFile ??= maskPng(baking.mask)) });
+          tokens.push({ file, look: { ...kept, framing: baking.framing }, subject: subjectFile, mask: typeof baking.mask === 'string' ? null : await (maskFile ??= maskPng(baking.mask)) });
         } catch (error) {
           console.error(`Ring Studio: could not bake ${image.path}`, error);
           failed.push(image.name);
